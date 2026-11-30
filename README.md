@@ -1,0 +1,114 @@
+# ERP: SCM, Sales & Purchasing, HRM, Payroll and Accounting (unified backend)
+
+Django REST API for a business group that buys, makes, stocks and sells goods, runs its people and payroll, and
+keeps books. One codebase, SQLite by default (PostgreSQL in production), **multi-company** (many companies of one
+group in one installation) and built as a **modular monolith** that can later be split into services:
+auth, scm, hrm, finance, reporting. See [`docs/MODULARITY.md`](docs/MODULARITY.md).
+
+- **Stack:** Django 4.2, Django REST Framework, SimpleJWT, django-filter, SQLite (dev) / PostgreSQL (prod)
+- **API base:** `/api/v1/` · **Admin:** `/admin/` · **Admin reports:** `/admin/reports/`
+- **Frontend:** `../frontend` (Next.js, port 3008) talks to this API on port 8003 in development
+- **No POS:** selling is done with sales orders (with an optional payment taken on the spot) and due collection
+
+| Service | Modules |
+|---------|---------|
+| **auth** | tenancy (companies), accounts (users, roles, access groups), audit, notifications, system (module & feature switches) |
+| **scm** | products & stock, purchases, manufacturing, warehouse, sales, due collection & daily closing, customer / vendor portal |
+| **hrm** | HR (employees, attendance, leave), payroll (salary structures, runs, advances) |
+| **finance** | payments, money accounts, cash & bank, expenses, accounting (general ledger, trial balance, P&L, balance sheet) |
+| **reporting** | dashboard and reports |
+
+Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/END_TO_END_FLOW.md`](docs/END_TO_END_FLOW.md) ·
+[`docs/MONEY_FLOW.md`](docs/MONEY_FLOW.md) · [`docs/CUSTOMER_RETURNS.md`](docs/CUSTOMER_RETURNS.md) ·
+[`docs/COLLECTION.md`](docs/COLLECTION.md) · [`docs/HRM_FLOW.md`](docs/HRM_FLOW.md) ·
+[`docs/MODULARITY.md`](docs/MODULARITY.md) · example requests in [`api_tests/`](api_tests/README.md)
+
+---
+
+## Quick start
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env            # then set DJANGO_SECRET_KEY
+python manage.py migrate        # creates the SQLite file and the first company ("My company")
+python manage.py seed_all       # demo company: logins, stock, purchases, sales, employees, payroll, books
+python manage.py runserver 8003
+```
+
+Without demo data, install only what a company starts with (roles and access groups, chart of accounts,
+cash / bank / wallet accounts, expense categories, HR and salary setup), then make a platform admin:
+
+```bash
+python manage.py install_starter
+python manage.py createsuperuser
+```
+
+Demo logins created by `seed_all`:
+
+| Who | Email | Password |
+|-----|-------|----------|
+| platform admin (all companies) | admin@erp.com | admin123456 |
+| company admin (owner) | owner@erp.com | owner123456 |
+| manager | manager@erp.com | manager123456 |
+| sales | sales@erp.com | sales123456 |
+| hr | hr@erp.com | hr123456 |
+| accountant | accountant@erp.com | accountant123456 |
+
+Docker: `docker compose up -d` (migrates on start, gunicorn on port 8003, SQLite in a volume). A new database has the
+first company but no roles, chart of accounts or leave types: run
+`docker compose exec web python manage.py install_starter` once (or `seed_all` for the demo).
+
+> **Python version:** use Python 3.11–3.13. Django 4.2 does not support Python 3.14 (the API works, but Django admin
+> list pages crash).
+
+## Configuration
+
+All settings come from `.env`:
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `DJANGO_SECRET_KEY` | — (required) | Signing key. Changing it invalidates all JWTs. |
+| `DJANGO_DEBUG` | `False` | `True` for development |
+| `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma separated |
+| `CORS_ALLOWED_ORIGINS` | *(empty = allow all)* | Set your frontend URL in production |
+| `DB_ENGINE` | `sqlite` | `postgres` to use `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
+| `SQLITE_PATH` | `db.sqlite3` | SQLite file location |
+| `TIME_ZONE` | `Asia/Dhaka` | Decides which day a sale, attendance record or payment belongs to |
+| `JWT_ACCESS_HOURS` / `JWT_REFRESH_DAYS` | `12` / `7` | Token lifetimes |
+| `AUTH_THROTTLE_RATE` | `20/min` | Login rate limit |
+| `AUTO_CUSTOMER_ALLOW_DUE` | `False` | Let customers auto-created on a sales order buy on due before a credit limit is set |
+| `ERP_<SERVICE>_URL` | *(empty = same host)* | Where a service lives once split out (`AUTH`, `FINANCE`, `HRM`, `SCM`, `REPORTING`, `AI`) |
+
+Per-company configuration (which modules and features are on, and their settings) is not in `.env`: it lives in the
+database and is changed in the app, see [Dynamic configuration](docs/MODULARITY.md#dynamic-configuration).
+SQLite is fine for development and small installations; document numbers use row locks, which SQLite cannot do, so use
+PostgreSQL when several people write at the same time.
+
+## Companies and logins
+
+One installation runs the companies of one business group. The platform admin (superuser) creates each company, can
+switch into any of them, and decides which modules each may have. Every company always has at least one active admin.
+Users sign in once and switch between the companies they belong to; customers and vendors use the portal.
+
+## Tests and checks
+
+```bash
+python manage.py test            # whole suite (includes the service-boundary tests)
+python manage.py check
+python manage.py makemigrations --check --dry-run
+```
+
+## Project structure
+
+```
+config/            settings.py, urls.py (routes grouped by service)
+common/            shared kernel: tenant base model, events, sequences, boundaries (service map), test helpers
+apps/core/         auth service: tenancy, accounts, audit, notifications, system
+apps/finance/      finance service: payments, treasury, expenses, accounting
+apps/people/       hrm service: hr, payroll
+apps/scm/          scm service: products, purchases, manufacturing, warehouse
+apps/commerce/     scm service: sales, collection
+apps/channels/     portal (scm) and reports (reporting)
+docs/  api_tests/  documentation and example HTTP requests
+```
