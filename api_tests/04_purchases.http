@@ -1,0 +1,185 @@
+# ============================================================
+#  MODULE: Purchases  (apps.purchases)
+#  Resources: suppliers, purchase-orders
+#  Base: http://127.0.0.1:8003/api/v1/
+# ============================================================
+
+@baseUrl         = http://127.0.0.1:8003/api/v1
+@token           = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY3MTU3MzA4LCJpYXQiOjE3ODMxNTg1MDgsImp0aSI6IjFkODE0OTNkMzAzYzQ0NzBhZTY0NTNhYWZmNDEwOGNlIiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.Gv2-fTmup3VULfUc4Fri_4tKamBrGAXa7j9c2AINTcs
+@supplierId      = fa495b7c-1925-44c2-b2c3-3bddace236cf
+@warehouseId     = 7f36dde4-3eba-4703-8738-00e49caba4d9
+@productId       = 40b6631a-6679-498f-8916-6b930927da5b
+@purchaseOrderId = 05f9dc12-4468-468e-9cfa-8cfb4134bd57
+
+
+# ╔══════════════════════════════════════════╗
+# ║  SUPPLIERS                               ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 1.  LIST SUPPLIERS  –  GET /suppliers/
+#     Supports: ?search=company_name
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/suppliers/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  CREATE SUPPLIER  –  POST /suppliers/
+# ────────────────────────────────────────────────
+# @name createSupplier
+POST {{baseUrl}}/suppliers/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "supplier_code": "SUP-001",
+  "company_name": "Global Traders Ltd.",
+  "contact_person": "Mr. Rahim",
+  "phone": "01800000001",
+  "email": "rahim@globaltraders.com",
+  "address": "Motijheel, Dhaka",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  GET SUPPLIER  –  GET /suppliers/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/suppliers/{{supplierId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  UPDATE SUPPLIER  –  PUT /suppliers/{id}/
+# ────────────────────────────────────────────────
+PUT {{baseUrl}}/suppliers/{{supplierId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "supplier_code": "SUP-001",
+  "company_name": "Global Traders Ltd. (Updated)",
+  "contact_person": "Mr. Karim",
+  "phone": "01800000099",
+  "email": "karim@globaltraders.com",
+  "address": "Gulshan, Dhaka",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  DELETE SUPPLIER  –  DELETE /suppliers/{id}/
+# ────────────────────────────────────────────────
+DELETE {{baseUrl}}/suppliers/{{supplierId}}/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  PURCHASE ORDERS                         ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 6.  LIST PURCHASE ORDERS  –  GET /purchase-orders/
+#     Filters: ?status=draft|ordered|received
+#              ?payment_status=unpaid|partial|paid
+#              ?supplier={uuid}
+#     Search:  ?search=po_number
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/purchase-orders/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 7.  LIST – FILTER BY STATUS
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/purchase-orders/?status=draft
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 8.  CREATE PURCHASE ORDER  –  POST /purchase-orders/
+#     items: [{product_id, quantity, unit_cost}]
+# ────────────────────────────────────────────────
+# @name createPO
+POST {{baseUrl}}/purchase-orders/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "supplier_id": "{{supplierId}}",
+  "warehouse_id": "{{warehouseId}}",
+  "items": [
+    {
+      "product_id": "{{productId}}",
+      "quantity": 100,
+      "unit_cost": "350.00"
+    }
+    // ,
+    // {
+    //   "product_id": "ANOTHER_PRODUCT_UUID",
+    //   "quantity": 50,
+    //   "unit_cost": "200.00"
+    // }
+  ]
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 9.  GET PURCHASE ORDER  –  GET /purchase-orders/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/purchase-orders/{{purchaseOrderId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 10. APPROVE ORDER  –  POST /purchase-orders/{id}/approve/
+#     Changes status: draft → ordered
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/purchase-orders/{{purchaseOrderId}}/approve/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 11. RECEIVE GOODS  –  POST /purchase-orders/{id}/receive/
+#     Changes status: ordered → received
+#     Adds stock to warehouse inventory
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/purchase-orders/{{purchaseOrderId}}/receive/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 12. MAKE PAYMENT  –  POST /purchase-orders/{id}/make-payment/
+#     method choices: cash, bank_transfer, cheque, mobile_banking
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/purchase-orders/{{purchaseOrderId}}/make-payment/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "amount": "15000.00",
+  "method": "bank_transfer"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 13. LIST PAYMENTS  –  GET /purchase-orders/{id}/payments/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/purchase-orders/{{purchaseOrderId}}/payments/
+Authorization: Bearer {{token}}
+
+###

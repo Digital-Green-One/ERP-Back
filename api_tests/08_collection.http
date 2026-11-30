@@ -1,0 +1,165 @@
+# ============================================================
+#  MODULE: Collection & Daily Closing  (apps.collection)
+#  Resources: collections, daily-closings
+#  Base: http://127.0.0.1:8003/api/v1/
+# ============================================================
+
+@baseUrl      = http://127.0.0.1:8003/api/v1
+@token        = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY3MTU3MzA4LCJpYXQiOjE3ODMxNTg1MDgsImp0aSI6IjFkODE0OTNkMzAzYzQ0NzBhZTY0NTNhYWZmNDEwOGNlIiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.Gv2-fTmup3VULfUc4Fri_4tKamBrGAXa7j9c2AINTcs
+@customerId   = 86b38935-c0b7-477f-b190-a4a9e5d41476
+@salesOrderId = d28b032e-2a39-497e-8358-a08090d589d4
+@warehouseId  = 7f36dde4-3eba-4703-8738-00e49caba4d9
+
+
+# ╔══════════════════════════════════════════╗
+# ║  DAILY COLLECTIONS                       ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 1.  LIST COLLECTIONS  –  GET /collections/
+#     Filters: ?customer={uuid}
+#              ?method=cash|bank_transfer|mobile_banking|cheque
+#              ?date=YYYY-MM-DD
+#              ?collector={uuid}
+#     Search:  ?search=collection_number|customer_name
+#     Special: ?today=true
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/collections/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  TODAY'S COLLECTIONS ONLY
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/collections/?today=true
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  FILTER BY CUSTOMER
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/collections/?customer={{customerId}}
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  CREATE COLLECTION  –  POST /collections/
+#     method choices: cash, bank_transfer, mobile_banking, cheque
+#     sales_order_id is optional (can collect without linking to order)
+# ────────────────────────────────────────────────
+# @name createCollection
+POST {{baseUrl}}/collections/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customer_id": "{{customerId}}",
+  "sales_order_id": "{{salesOrderId}}",
+  "amount": "5000.00",
+  "method": "cash",
+  "reference": "ref",
+  "notes": "Monthly installment collection"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  CREATE COLLECTION (without linking to order)
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/collections/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customer_id": "{{customerId}}",
+  "sales_order_id": null,
+  "amount": "2500.00",
+  "method": "mobile_banking",
+  "reference": "TXN123456789",
+  "notes": "bKash transfer"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 6.  GET COLLECTION  –  GET /collections/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/collections/COLLECTION_UUID_HERE/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 7.  TODAY'S COLLECTION SUMMARY  –  GET /collections/today-summary/
+#     Returns: total_amount, total_entries
+#              breakdown by method and by collector
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/collections/today-summary/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  DAILY CLOSING                           ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 8.  LIST DAILY CLOSINGS  –  GET /daily-closings/
+#     Filters: ?warehouse={uuid} ?date=YYYY-MM-DD
+#     Ordering: ?ordering=date
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/daily-closings/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 9.  FILTER BY DATE & WAREHOUSE
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/daily-closings/?warehouse={{warehouseId}}&date=2026-07-04
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 10. CLOSE DAY  –  POST /daily-closings/close-day/
+#     Auto-calculates: total_cash_sales, total_due_sales,
+#                      total_collections, net_cash_position,
+#                      total_orders, total_outstanding
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/daily-closings/close-day/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "date": "2026-07-04",
+  "warehouse_id": "{{warehouseId}}",
+  "cash_in_drawer": "45000.00",
+  "bank_deposits": "30000.00",
+  "total_expenses": "2500.00",
+  "notes": "End of day – all good"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 11. GET DAILY CLOSING DETAIL  –  GET /daily-closings/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/daily-closings/CLOSING_UUID_HERE/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 12. CUSTOMER DUES LIST  –  GET /daily-closings/customer-dues/
+#     Returns all customers with outstanding balances
+#     Ordered by total_due (highest first)
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/daily-closings/customer-dues/
+Authorization: Bearer {{token}}
+
+###

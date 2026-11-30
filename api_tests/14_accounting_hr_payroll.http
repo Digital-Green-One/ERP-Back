@@ -1,0 +1,373 @@
+# ============================================================
+#  Accounting (general ledger), HR and payroll
+#  Apps: apps.finance.accounting, apps.people.hr, apps.people.payroll
+#  Base: http://127.0.0.1:8003/api/v1/
+#
+#  Who does what (default roles):
+#    accountant -> ledger, statements, journals, approve / pay payroll, salary advances
+#    hr         -> employees, attendance, leave, salary structures, create payroll runs
+#  Journal entries are posted AUTOMATICALLY from sales, returns, receipts, supplier payments,
+#  expenses, payroll, transfers and stock moves. A manual journal is only for what the app
+#  does not do (owner's capital, depreciation, corrections).
+#  Demo logins come from:  python manage.py seed_all
+# ============================================================
+
+@baseUrl     = http://127.0.0.1:8003/api/v1
+@authUrl     = http://127.0.0.1:8003/api/v1/auth
+
+# Tokens are filled by the two login requests below (REST Client named requests);
+# or paste an access token by hand.
+@accountantToken = {{accountantLogin.response.body.access}}
+@hrToken         = {{hrLogin.response.body.access}}
+
+# Fill these in from the list responses (GET ... then copy the "id")
+@employeeId    = EMPLOYEE_UUID
+@leaveTypeId   = LEAVE_TYPE_UUID
+@leaveId       = LEAVE_REQUEST_UUID
+@departmentId  = DEPARTMENT_UUID
+@warehouseId   = WAREHOUSE_UUID
+@cashAccountId    = ACCOUNT_UUID_OF_1100_CASH
+@capitalAccountId = ACCOUNT_UUID_OF_3100_OWNERS_CAPITAL
+@journalId     = JOURNAL_ENTRY_UUID
+@payrollRunId  = {{createRun.response.body.id}}
+
+
+# ╔══════════════════════════════════════════╗
+# ║  LOGIN                                   ║
+# ╚══════════════════════════════════════════╝
+
+### 1. Login as the accountant
+# @name accountantLogin
+POST {{authUrl}}/login/
+Content-Type: application/json
+
+{ "email": "accountant@erp.com", "password": "accountant123456" }
+
+### 2. Login as HR
+# @name hrLogin
+POST {{authUrl}}/login/
+Content-Type: application/json
+
+{ "email": "hr@erp.com", "password": "hr123456" }
+
+
+# ╔══════════════════════════════════════════╗
+# ║  LEDGER STATEMENTS  (accountant)         ║
+# ╚══════════════════════════════════════════╝
+
+### 3. Trial balance up to a date: every account; total_debit must equal total_credit ("balanced": true)
+GET {{baseUrl}}/reports/trial-balance/?date_to=2026-10-31
+Authorization: Bearer {{accountantToken}}
+
+### 4. Income statement (profit & loss from the journal) for a period
+#     Income, cost of sales, gross profit, operating expenses (salaries are here), net profit
+GET {{baseUrl}}/reports/income-statement/?date_from=2026-10-01&date_to=2026-10-31
+Authorization: Bearer {{accountantToken}}
+
+### 5. Balance sheet on a date: assets, liabilities and equity
+GET {{baseUrl}}/reports/balance-sheet/?date_to=2026-10-31
+Authorization: Bearer {{accountantToken}}
+
+### 6. Ledger check: does the ledger agree with customer dues, stock value and every money account?
+#     Every row's "difference" should be 0 and "all_agree" true.
+#     If not, something moved without being posted:  python manage.py post_missing_journals
+GET {{baseUrl}}/reports/ledger-check/
+Authorization: Bearer {{accountantToken}}
+
+
+# ╔══════════════════════════════════════════╗
+# ║  CHART OF ACCOUNTS  (accountant)         ║
+# ╚══════════════════════════════════════════╝
+
+### 7. List the chart (not paginated). Filters: ?type=asset|liability|equity|income|expense  ?is_active=true  ?search=
+GET {{baseUrl}}/accounting/accounts/
+Authorization: Bearer {{accountantToken}}
+
+### 8. Find one account by code (e.g. 3100 Owner's capital) to copy its id
+GET {{baseUrl}}/accounting/accounts/?search=3100
+Authorization: Bearer {{accountantToken}}
+
+### 9. Add an account under a parent of the same type (here: a new expense under 6000 Operating expenses)
+POST {{baseUrl}}/accounting/accounts/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{
+  "code": "6500",
+  "name": "Depreciation",
+  "type": "expense",
+  "parent": "PARENT_ACCOUNT_UUID_OF_6000",
+  "description": "Yearly depreciation of equipment"
+}
+
+### 10. One account's entries in a period with opening, running and closing balance
+GET {{baseUrl}}/accounting/accounts/{{cashAccountId}}/ledger/?date_from=2026-10-01&date_to=2026-10-31
+Authorization: Bearer {{accountantToken}}
+
+### 11. Which account automatic posting uses for each purpose (receivable, sales, cogs, ...)
+GET {{baseUrl}}/accounting/mappings/
+Authorization: Bearer {{accountantToken}}
+
+### 12. Point a purpose at another account of the SAME type
+PATCH {{baseUrl}}/accounting/mappings/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{ "key": "salary_expense", "account": "ACCOUNT_UUID" }
+
+
+# ╔══════════════════════════════════════════╗
+# ║  JOURNAL ENTRIES  (accountant)           ║
+# ╚══════════════════════════════════════════╝
+
+### 13. List entries. Filters: ?source_type=sales_order|payment|expense|payroll_run|transfer|stock_move
+#      ?is_manual=true  ?date__gte=2026-10-01&date__lte=2026-10-31  ?lines__account=<uuid>  ?search=
+GET {{baseUrl}}/accounting/journal-entries/?is_manual=false&date__gte=2026-10-01
+Authorization: Bearer {{accountantToken}}
+
+### 14. Manual journal: the owner puts 100,000 of capital into the cash account
+#      Each line is a debit OR a credit; at least two lines; total debit = total credit.
+# @name manualEntry
+POST {{baseUrl}}/accounting/journal-entries/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{
+  "date": "2026-10-01",
+  "description": "Owner's capital introduced",
+  "reference": "CAP-2026-01",
+  "lines": [
+    { "account": "{{cashAccountId}}",    "debit": "100000.00", "credit": "0",         "description": "Cash received" },
+    { "account": "{{capitalAccountId}}", "debit": "0",         "credit": "100000.00", "description": "Owner's capital" }
+  ]
+}
+
+### 15. Reverse a MANUAL entry (automatic ones follow their business record: cancel, return or void that)
+POST {{baseUrl}}/accounting/journal-entries/{{journalId}}/reverse/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{ "date": "2026-10-02", "description": "Entered by mistake" }
+
+
+# ╔══════════════════════════════════════════╗
+# ║  HR: EMPLOYEES  (hr)                     ║
+# ╚══════════════════════════════════════════╝
+
+### 16. List employees. Filters: ?status=active|resigned|terminated  ?department  ?designation  ?warehouse
+#      ?employment_type=permanent|contract|daily|part_time  ?manager   Search: code, name, phone, email, NID
+GET {{baseUrl}}/hr/employees/?status=active
+Authorization: Bearer {{hrToken}}
+
+### 17. Departments (copy an id for the next request)
+GET {{baseUrl}}/hr/departments/
+Authorization: Bearer {{hrToken}}
+
+### 18. Hire an employee (employee_code EMP-0001... is generated; "warehouse" = where the person works)
+#      Optional "user": the id of a staff login that does not belong to another employee.
+# @name createEmployee
+POST {{baseUrl}}/hr/employees/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{
+  "first_name": "Majed",
+  "last_name": "Hossain",
+  "phone": "01711000022",
+  "gender": "male",
+  "date_of_birth": "1994-03-12",
+  "joining_date": "2026-09-01",
+  "employment_type": "permanent",
+  "department": "{{departmentId}}",
+  "warehouse": "{{warehouseId}}",
+  "mobile_wallet": "01711000022",
+  "address": "Tejgaon, Dhaka"
+}
+
+### 19. Yearly leave balances of an employee
+GET {{baseUrl}}/hr/employees/{{employeeId}}/leave-balances/?year=2026
+Authorization: Bearer {{hrToken}}
+
+### 20. An employee leaves (resigned | terminated); the login can be switched off (feature hr.disable_login_on_exit)
+POST {{baseUrl}}/hr/employees/{{employeeId}}/leave-company/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "status": "resigned", "exit_date": "2026-10-31", "reason": "Moving abroad" }
+
+
+# ╔══════════════════════════════════════════╗
+# ║  HR: ATTENDANCE  (hr / supervisor)       ║
+# ╚══════════════════════════════════════════╝
+
+### 21. Attendance of one day. Filters: ?date=  ?date__gte= ?date__lte=  ?employee  ?status  ?source  ?employee__warehouse
+GET {{baseUrl}}/hr/attendance/?date=2026-10-04
+Authorization: Bearer {{hrToken}}
+
+### 22. Check an employee in (HR on their behalf; staff use /hr/me/check-in/ for themselves)
+POST {{baseUrl}}/hr/attendance/check-in/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "employee": "{{employeeId}}" }
+
+### 23. Check out
+POST {{baseUrl}}/hr/attendance/check-out/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "employee": "{{employeeId}}" }
+
+### 24. Correct a day. status: present | late | half_day | absent | leave | holiday | weekly_off
+POST {{baseUrl}}/hr/attendance/mark/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{
+  "employee": "{{employeeId}}",
+  "date": "2026-10-04",
+  "status": "late",
+  "check_in": "2026-10-04T09:40:00+06:00",
+  "check_out": "2026-10-04T18:05:00+06:00",
+  "note": "Bus strike"
+}
+
+### 25. Close the day: everybody without a row becomes leave (approved), holiday / weekly off, or absent
+POST {{baseUrl}}/hr/attendance/close-day/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "date": "2026-10-04" }
+
+### 26. Attendance summary of a month (per employee)
+GET {{baseUrl}}/reports/attendance-summary/?month=2026-10
+Authorization: Bearer {{hrToken}}
+
+
+# ╔══════════════════════════════════════════╗
+# ║  HR: LEAVE  (hr)                         ║
+# ╚══════════════════════════════════════════╝
+
+### 27. Leave types (casual, sick, annual, maternity, unpaid)
+GET {{baseUrl}}/hr/leave-types/
+Authorization: Bearer {{hrToken}}
+
+### 28. Request leave for an employee (days = working days covered; weekly offs and holidays are not counted)
+# @name createLeave
+POST {{baseUrl}}/hr/leave-requests/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{
+  "employee": "{{employeeId}}",
+  "leave_type": "{{leaveTypeId}}",
+  "start_date": "2026-10-12",
+  "end_date": "2026-10-14",
+  "reason": "Family wedding"
+}
+
+### 29. List leave requests. Filters: ?status=pending|approved|rejected|cancelled  ?employee  ?leave_type
+GET {{baseUrl}}/hr/leave-requests/?status=pending
+Authorization: Bearer {{hrToken}}
+
+### 30. Approve (writes "leave" days into attendance). Also: /reject/ and /cancel/
+POST {{baseUrl}}/hr/leave-requests/{{leaveId}}/approve/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "note": "Approved" }
+
+
+# ╔══════════════════════════════════════════╗
+# ║  PAYROLL                                 ║
+# ╚══════════════════════════════════════════╝
+
+### 31. Salary components (allowances as a % of basic, e.g. house rent)
+GET {{baseUrl}}/payroll/components/
+Authorization: Bearer {{hrToken}}
+
+### 32. Salary structure for an employee, from a date (a raise = a new structure with a later date)
+#      pay_type: monthly | daily | piece_rate     payment_method: cash | bank_transfer | mobile_banking
+#      "lines" left out = every active component's % of basic
+POST {{baseUrl}}/payroll/salaries/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{
+  "employee": "{{employeeId}}",
+  "effective_from": "2026-09-01",
+  "pay_type": "monthly",
+  "basic": "15000.00",
+  "payment_method": "bank_transfer"
+}
+
+### 33. Salary advance (accountant): paid now, recovered 1,000 from each payslip until closed
+POST {{baseUrl}}/payroll/advances/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{
+  "employee": "{{employeeId}}",
+  "amount": "2000.00",
+  "monthly_deduction": "1000.00",
+  "method": "cash",
+  "reason": "Medical expense"
+}
+
+### 34. List payroll runs. Filter: ?status=draft|approved|partly_paid|paid
+GET {{baseUrl}}/payroll/runs/
+Authorization: Bearer {{hrToken}}
+
+### 35. Create the run for a month (HR). One draft payslip per employee employed that month is computed at once.
+# @name createRun
+POST {{baseUrl}}/payroll/runs/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "month": "2026-10" }
+
+### 36. Payslips of the run (earnings, deductions, advance_recovery, net). Filters: ?run=  ?employee=  ?status=
+GET {{baseUrl}}/payroll/payslips/?run={{payrollRunId}}
+Authorization: Bearer {{hrToken}}
+
+### 37. Add a bonus / fine line to a DRAFT payslip (kind: earning | deduction)
+POST {{baseUrl}}/payroll/payslips/PAYSLIP_UUID/lines/
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "kind": "earning", "name": "Eid bonus", "amount": "1500.00", "code": "BONUS" }
+
+### 38. Recalculate a draft run (manual lines stay)
+POST {{baseUrl}}/payroll/runs/{{payrollRunId}}/recalculate/
+Authorization: Bearer {{hrToken}}
+
+### 39. Approve (accountant): salaries are now owed, advances recovered are booked,
+#      and the journal "Salaries & wages / Salaries payable / Employee advances" is posted
+POST {{baseUrl}}/payroll/runs/{{payrollRunId}}/approve/
+Authorization: Bearer {{accountantToken}}
+
+### 40. Pay (accountant): one `salary` payment per approved payslip, method per employee's salary structure
+POST {{baseUrl}}/payroll/runs/{{payrollRunId}}/pay/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{}
+
+### 41. Pay only some payslips, all by bank transfer from a chosen money account
+POST {{baseUrl}}/payroll/runs/{{payrollRunId}}/pay/
+Authorization: Bearer {{accountantToken}}
+Content-Type: application/json
+
+{
+  "payslips": ["PAYSLIP_UUID_1", "PAYSLIP_UUID_2"],
+  "method": "bank_transfer",
+  "money_account": "MONEY_ACCOUNT_UUID"
+}
+
+### 42. Payroll summary report (gross, deductions, net per month)
+GET {{baseUrl}}/reports/payroll-summary/
+Authorization: Bearer {{hrToken}}
+
+### 43. After paying: the trial balance and ledger check should still agree
+GET {{baseUrl}}/reports/ledger-check/
+Authorization: Bearer {{accountantToken}}

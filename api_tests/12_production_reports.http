@@ -1,0 +1,165 @@
+# ============================================================
+#  Production costing, machine scanning, live dashboard,
+#  mismatch log, monthly stock ledger and reports
+# ============================================================
+
+@baseUrl     = http://127.0.0.1:8003/api/v1
+@token       = PASTE_SUPERVISOR_OR_ADMIN_TOKEN
+@opToken     = PASTE_OPERATOR_TOKEN
+@machineKey  = MACHINE_API_KEY
+@bomId       = BOM_UUID
+@machineId   = MACHINE_UUID
+@runId       = RUN_UUID
+@warehouseId = WAREHOUSE_UUID
+@productId   = FINISHED_PRODUCT_UUID
+@rawId       = RAW_MATERIAL_UUID
+@mismatchId  = MISMATCH_UUID
+
+### BOM with all cost lines (basis: per_unit | per_batch; default per_batch for machine/overhead)
+POST {{baseUrl}}/bom/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "finished_product": "{{productId}}",
+  "description": "Standard recipe",
+  "items": [ { "raw_material_id": "{{rawId}}", "quantity_needed": "1.0" } ],
+  "cost_components": [
+    { "type": "coating",     "description": "Chemical coat",  "amount": "0.30" },
+    { "type": "labor",       "description": "Operator",       "amount": "0.20" },
+    { "type": "electricity", "description": "Power",          "amount": "0.10" },
+    { "type": "packaging",   "description": "Poly bag",       "amount": "0.05" },
+    { "type": "overhead",    "description": "Rent share",     "amount": "100", "basis": "per_batch" }
+  ]
+}
+
+### Can we make 500? (shortages + max possible)
+GET {{baseUrl}}/bom/{{bomId}}/check-availability/?quantity=500&warehouse_id={{warehouseId}}
+Authorization: Bearer {{token}}
+
+### Bulk production without scans (supervisor only, flagged in mismatch log)
+### cost_overrides = this source's per-unit cost by type (e.g. batch "Majed" @ 2.00)
+POST {{baseUrl}}/bom/produce/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "bom_id": "{{bomId}}",
+  "quantity": 100,
+  "warehouse_id": "{{warehouseId}}",
+  "source_name": "Majed",
+  "cost_overrides": { "raw_material": "1.35", "coating": "0.30", "labor": "0.20", "electricity": "0.10", "packaging": "0.05", "overhead": "0" }
+}
+
+### Batches + per-source cost and weighted average
+GET {{baseUrl}}/production-batches/cost-summary/?product={{productId}}
+Authorization: Bearer {{token}}
+
+### Register a machine (response includes api_key for scanner devices)
+POST {{baseUrl}}/machines/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "code": "M-01", "name": "Injection machine 1", "warehouse": "{{warehouseId}}", "default_bom": "{{bomId}}" }
+
+### Operator starts a run on the machine
+POST {{baseUrl}}/production-runs/start/
+Authorization: Bearer {{opToken}}
+Content-Type: application/json
+
+{ "machine_id": "{{machineId}}", "source_name": "Shift A", "target_quantity": 1000 }
+
+### Each finished piece: scan → count +1, finished stock +1, raw material consumed
+POST {{baseUrl}}/production-runs/scan/
+Authorization: Bearer {{opToken}}
+Content-Type: application/json
+
+{ "run_id": "{{runId}}", "code": "PRODUCT_BARCODE", "serial": "QR-000123" }
+
+### Same, from a scanner device without login (machine key header)
+POST {{baseUrl}}/production-runs/scan/
+X-Machine-Key: {{machineKey}}
+Content-Type: application/json
+
+{ "code": "PRODUCT_BARCODE" }
+
+### Live dashboard (poll every few seconds)
+GET {{baseUrl}}/production/live/
+Authorization: Bearer {{token}}
+
+### Operator forgot to scan → supervisor manual entry (flagged)
+POST {{baseUrl}}/production-runs/{{runId}}/manual-entry/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "quantity": 12, "reason": "Scanner was offline 10:00-10:15" }
+
+### Close run with physical count (difference → mismatch log)
+POST {{baseUrl}}/production-runs/{{runId}}/close/
+Authorization: Bearer {{opToken}}
+Content-Type: application/json
+
+{ "counted_quantity": 985 }
+
+### Mismatch log
+GET {{baseUrl}}/production-mismatches/?is_resolved=false
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/production-mismatches/{{mismatchId}}/resolve/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "resolution_note": "Checked CCTV, 12 pieces confirmed" }
+
+
+# ╔══════════════════════════════════════════╗
+# ║  REPORTS                                 ║
+# ╚══════════════════════════════════════════╝
+
+###
+GET {{baseUrl}}/reports/dashboard/
+Authorization: Bearer {{token}}
+
+### group_by = day | product | customer | channel | staff
+GET {{baseUrl}}/reports/sales/?date_from=2026-10-01&date_to=2026-10-31&group_by=product
+Authorization: Bearer {{token}}
+
+### group_by = supplier | product | day
+GET {{baseUrl}}/reports/purchases/?group_by=supplier
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/reports/profit-loss/?date_from=2026-10-01&date_to=2026-10-31
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/reports/stock-valuation/
+Authorization: Bearer {{token}}
+
+### Monthly stock reconciliation: opening + in − out = closing
+GET {{baseUrl}}/reports/stock-ledger/?month=2026-09&warehouse={{warehouseId}}
+Authorization: Bearer {{token}}
+
+### Save month-end closing (cron alternative: python manage.py close_stock_month)
+POST {{baseUrl}}/reports/stock-ledger/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "month": "2026-09" }
+
+###
+GET {{baseUrl}}/monthly-stock-closings/?month=2026-09-01
+Authorization: Bearer {{token}}
+
+### Customer dues with aging
+GET {{baseUrl}}/reports/receivables/
+Authorization: Bearer {{token}}
+
+### Supplier payables with aging
+GET {{baseUrl}}/reports/payables/
+Authorization: Bearer {{token}}
+
+### Production by machine / operator / source
+GET {{baseUrl}}/reports/production/?date_from=2026-10-01
+Authorization: Bearer {{token}}

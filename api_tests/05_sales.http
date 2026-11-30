@@ -1,0 +1,235 @@
+# ============================================================
+#  MODULE: Sales  (apps.sales)
+#  Resources: customers, sales-orders
+#  Base: http://127.0.0.1:8003/api/v1/
+# ============================================================
+
+@baseUrl       = http://127.0.0.1:8003/api/v1
+@token         = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY5NTEwMDg1LCJpYXQiOjE3ODU1MTEyODUsImp0aSI6IjI2YWUzZDhiYTYwMDQyMmU4OGMwMmNhODNmODQyODQ1IiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.oP0Qc5fij3DwePcEUVQ7TR2gJquJsLXqTtPG_SYYSoo
+@customerId    = CUSTOMER_UUID_HERE
+@warehouseId   = WAREHOUSE_UUID_HERE
+@productId     = PRODUCT_UUID_HERE
+@salesOrderId  = SALES_ORDER_UUID_HERE
+
+
+# ╔══════════════════════════════════════════╗
+# ║  CUSTOMERS                               ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 1.  LIST CUSTOMERS  –  GET /customers/
+#     Filters: ?type=retail|wholesale
+#              ?is_active=true|false
+#     Search:  ?search=name|phone|customer_code
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/customers/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  CREATE CUSTOMER  –  POST /customers/
+#     type choices: "retail", "wholesale", "distributor"
+# ────────────────────────────────────────────────
+# @name createCustomer
+POST {{baseUrl}}/customers/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customer_code": "CUS-003",
+  "name": "Akbar Traders",
+  "type": "distributor",
+  "phone": "01900000001",
+  "email": "akbar@traders.com",
+  "address": "Lalmatia, Dhaka",
+  "credit_limit": "100000.00",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  GET CUSTOMER  –  GET /customers/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/customers/{{customerId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  UPDATE CUSTOMER  –  PUT /customers/{id}/
+# ────────────────────────────────────────────────
+PUT {{baseUrl}}/customers/{{customerId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customer_code": "CUS-001",
+  "name": "Akbar Traders (Updated)",
+  "type": "distributor",
+  "phone": "01900000099",
+  "email": "akbar_updated@traders.com",
+  "address": "Mirpur, Dhaka",
+  "credit_limit": "200000.00",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  PARTIAL UPDATE CUSTOMER  –  PATCH /customers/{id}/
+# ────────────────────────────────────────────────
+PATCH {{baseUrl}}/customers/{{customerId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "credit_limit": "150000.00"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 6.  DELETE CUSTOMER  –  DELETE /customers/{id}/
+# ────────────────────────────────────────────────
+DELETE {{baseUrl}}/customers/{{customerId}}/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  SALES ORDERS                            ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 7.  LIST SALES ORDERS  –  GET /sales-orders/
+#     Filters: ?status=draft|confirmed|shipped|delivered
+#              ?payment_status=unpaid|partial|paid
+#              ?order_type=retail|wholesale
+#              ?customer={uuid}
+#     Search:  ?search=order_number
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/sales-orders/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 8.  FILTER – ONLY UNPAID ORDERS
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/sales-orders/?payment_status=unpaid
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 9.  CREATE SALES ORDER  –  POST /sales-orders/
+#     items: [{product_id, quantity}]
+#     Pricing auto-calculated from product catalogue
+# ────────────────────────────────────────────────
+# @name createSalesOrder
+POST {{baseUrl}}/sales-orders/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customer_id": "{{customerId}}",
+  "warehouse_id": "{{warehouseId}}",
+  "items": [
+    {
+      "product_id": "{{productId}}",
+      "quantity": 10
+    },
+    {
+      "product_id": "ANOTHER_PRODUCT_UUID",
+      "quantity": 5
+    }
+  ]
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 9b. COUNTER SALE  –  order with the money received + a customer by phone
+#     customer {phone, name}: an existing customer with this phone is used,
+#     otherwise one is created (auto_created = true; must pay in full until a
+#     credit limit is set).  Use customer_id instead for a known customer.
+#     payment {amount, method}: recorded at once; more than the total is refused.
+#     unit_type: piece | pack | carton
+#     Then confirm it (11) to take the stock out.
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/sales-orders/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "customer": { "phone": "01712345678", "name": "Karim Mia" },
+  "warehouse_id": "{{warehouseId}}",
+  "items": [
+    { "product_id": "{{productId}}", "quantity": 3, "unit_type": "piece" }
+  ],
+  "payment": { "amount": "9.00", "method": "cash" }
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 10. GET SALES ORDER  –  GET /sales-orders/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/sales-orders/{{salesOrderId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 11. CONFIRM ORDER  –  POST /sales-orders/{id}/confirm/
+#     Changes status: draft → confirmed
+#     Deducts stock from warehouse inventory
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/sales-orders/{{salesOrderId}}/confirm/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 12. SHIP ORDER  –  POST /sales-orders/{id}/ship/
+#     Changes status: confirmed → shipped
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/sales-orders/{{salesOrderId}}/ship/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 13. DELIVER ORDER  –  POST /sales-orders/{id}/deliver/
+#     Changes status: shipped → delivered
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/sales-orders/{{salesOrderId}}/deliver/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 14. MAKE PAYMENT  –  POST /sales-orders/{id}/make-payment/
+#     method choices: cash, card, mobile_banking, due
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/sales-orders/{{salesOrderId}}/make-payment/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "amount": "5500.00",
+  "method": "cash"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 15. LIST PAYMENTS  –  GET /sales-orders/{id}/payments/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/sales-orders/{{salesOrderId}}/payments/
+Authorization: Bearer {{token}}
+
+###

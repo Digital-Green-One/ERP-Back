@@ -1,0 +1,185 @@
+# ============================================================
+#  Logins for employees, customers and vendors + portals + logs
+#  Login is the same endpoint for all three account types; the
+#  response tells you user.user_type = employee | customer | vendor
+# ============================================================
+
+@baseUrl     = http://127.0.0.1:8003/api/v1
+@authUrl     = http://127.0.0.1:8003/api/v1/auth
+@token       = PASTE_ADMIN_OR_STAFF_TOKEN
+@custToken   = PASTE_CUSTOMER_TOKEN
+@vendorToken = PASTE_VENDOR_TOKEN
+@customerId  = CUSTOMER_UUID
+@supplierId  = SUPPLIER_UUID
+@warehouseId = WAREHOUSE_UUID
+@productId   = PRODUCT_UUID
+@orderId     = SALES_ORDER_UUID
+@poId        = PURCHASE_ORDER_UUID
+@refresh     = PASTE_REFRESH_TOKEN
+
+### Login (any account type)
+POST {{authUrl}}/login/
+Content-Type: application/json
+
+{ "email": "admin@erp.com", "password": "admin123456" }
+
+### Logout (refresh token is blacklisted)
+POST {{authUrl}}/logout/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "refresh": "{{refresh}}" }
+
+### My profile (GET / PATCH first_name, last_name, phone)
+GET {{authUrl}}/profile/
+Authorization: Bearer {{token}}
+
+### Change my password
+POST {{authUrl}}/change-password/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "old_password": "admin123456", "new_password": "NewStrong@12345" }
+
+### My activity / login history
+GET {{authUrl}}/my-activity/?date_from=2026-10-01
+Authorization: Bearer {{token}}
+
+### Admin: all activity (filters: user, user_type, action, entity_type, date_from, date_to)
+GET {{authUrl}}/audit-logs/?user_type=customer&action=login
+Authorization: Bearer {{token}}
+
+### Admin: create employee
+POST {{authUrl}}/users/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "first_name": "Rafi", "email": "rafi@erp.com", "phone": "017", "role": 2, "password": "Sales@12345" }
+
+### Admin: reset someone's password
+POST {{authUrl}}/users/USER_UUID/reset-password/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "new_password": "Reset@123456" }
+
+### Admin: one user's activity
+GET {{authUrl}}/users/USER_UUID/activity/
+Authorization: Bearer {{token}}
+
+### Give a customer a portal login
+POST {{baseUrl}}/customers/{{customerId}}/create-login/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "email": "shop.owner@example.com", "password": "Customer@123" }
+
+### Give a supplier a vendor-portal login
+POST {{baseUrl}}/suppliers/{{supplierId}}/create-login/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "email": "sales@supplier.com", "password": "Vendor@12345" }
+
+### Disable / enable a portal login
+POST {{baseUrl}}/customers/{{customerId}}/disable-login/
+Authorization: Bearer {{token}}
+
+### My notifications (?is_read=false&category=low_stock)
+GET {{baseUrl}}/notifications/?is_read=false
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/notifications/unread-count/
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/notifications/read-all/
+Authorization: Bearer {{token}}
+
+
+# ╔══════════════════════════════════════════╗
+# ║  CUSTOMER PORTAL  (customer token)       ║
+# ╚══════════════════════════════════════════╝
+
+### Profile (PATCH phone, address)
+GET {{baseUrl}}/portal/customer/profile/
+Authorization: Bearer {{custToken}}
+
+### Due, credit limit, unpaid orders
+GET {{baseUrl}}/portal/customer/statement/
+Authorization: Bearer {{custToken}}
+
+### My ledger (every due and payment)
+GET {{baseUrl}}/portal/customer/ledger/
+Authorization: Bearer {{custToken}}
+
+### My payments
+GET {{baseUrl}}/portal/customer/payments/
+Authorization: Bearer {{custToken}}
+
+### Shops to order from
+GET {{baseUrl}}/portal/customer/warehouses/
+Authorization: Bearer {{custToken}}
+
+### Catalogue with MY price (retail / wholesale tier)
+GET {{baseUrl}}/portal/customer/catalog/?search=soap&warehouse_id={{warehouseId}}
+Authorization: Bearer {{custToken}}
+
+### Place an order (draft until the shop confirms it)
+POST {{baseUrl}}/portal/customer/orders/
+Authorization: Bearer {{custToken}}
+Content-Type: application/json
+
+{
+  "warehouse_id": "{{warehouseId}}",
+  "shipping_address": "Shop 12, Gulistan",
+  "items": [
+    { "product_id": "{{productId}}", "quantity": 2, "unit_type": "carton" },
+    { "product_id": "{{productId}}", "quantity": 5 }
+  ]
+}
+
+### My orders / one order / invoice / cancel a draft
+GET {{baseUrl}}/portal/customer/orders/
+Authorization: Bearer {{custToken}}
+
+###
+GET {{baseUrl}}/portal/customer/orders/{{orderId}}/invoice/
+Authorization: Bearer {{custToken}}
+
+###
+POST {{baseUrl}}/portal/customer/orders/{{orderId}}/cancel/
+Authorization: Bearer {{custToken}}
+
+
+# ╔══════════════════════════════════════════╗
+# ║  VENDOR PORTAL  (vendor token)           ║
+# ╚══════════════════════════════════════════╝
+
+###
+GET {{baseUrl}}/portal/vendor/profile/
+Authorization: Bearer {{vendorToken}}
+
+### Supplied / returned / paid / payable
+GET {{baseUrl}}/portal/vendor/statement/
+Authorization: Bearer {{vendorToken}}
+
+### Purchase orders sent to me (drafts hidden)
+GET {{baseUrl}}/portal/vendor/purchase-orders/
+Authorization: Bearer {{vendorToken}}
+
+### Confirm I received the PO
+POST {{baseUrl}}/portal/vendor/purchase-orders/{{poId}}/acknowledge/
+Authorization: Bearer {{vendorToken}}
+Content-Type: application/json
+
+{ "note": "Will deliver on Monday" }
+
+### Goods receipts and returns of a PO
+GET {{baseUrl}}/portal/vendor/purchase-orders/{{poId}}/receipts/
+Authorization: Bearer {{vendorToken}}
+
+###
+GET {{baseUrl}}/portal/vendor/payments/
+Authorization: Bearer {{vendorToken}}

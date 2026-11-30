@@ -1,0 +1,78 @@
+# ============================================================
+#  MODULE: Warehouse  (apps.warehouse)
+#  Base:   http://127.0.0.1:8003/api/v1/warehouses/
+#  Fields: id, name, location, is_active, created_at
+# ============================================================
+
+@baseUrl = http://127.0.0.1:8003/api/v1
+@token   = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY5NTEwMDg1LCJpYXQiOjE3ODU1MTEyODUsImp0aSI6IjI2YWUzZDhiYTYwMDQyMmU4OGMwMmNhODNmODQyODQ1IiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.oP0Qc5fij3DwePcEUVQ7TR2gJquJsLXqTtPG_SYYSoo
+
+
+# ────────────────────────────────────────────────
+# 1.  LIST WAREHOUSES  –  GET /warehouses/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/warehouses/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  CREATE WAREHOUSE  –  POST /warehouses/
+# ────────────────────────────────────────────────
+# @name createWarehouse
+POST {{baseUrl}}/warehouses/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "New Warehouse 4",
+  "location": "Dhaka, Bangladesh",
+  "code": "WH-004",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  GET WAREHOUSE  –  GET /warehouses/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/warehouses/88d95bdb-412a-40aa-b117-e5610ea57bb1/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  UPDATE WAREHOUSE  –  PUT /warehouses/{id}/
+# ────────────────────────────────────────────────
+PUT {{baseUrl}}/warehouses/WAREHOUSE_UUID_HERE/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Main Warehouse (Updated)",
+  "location": "Chittagong, Bangladesh",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  PARTIAL UPDATE  –  PATCH /warehouses/{id}/
+# ────────────────────────────────────────────────
+PATCH {{baseUrl}}/warehouses/WAREHOUSE_UUID_HERE/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "is_active": false
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 6.  DELETE WAREHOUSE  –  DELETE /warehouses/{id}/
+# ────────────────────────────────────────────────
+DELETE {{baseUrl}}/warehouses/WAREHOUSE_UUID_HERE/
+Authorization: Bearer {{token}}
+
+###

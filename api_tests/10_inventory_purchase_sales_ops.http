@@ -1,0 +1,164 @@
+# ============================================================
+#  Stock ledger, adjustments, transfers, GRN / returns,
+#  sales returns, cancel, customer ledger
+# ============================================================
+
+@baseUrl     = http://127.0.0.1:8003/api/v1
+@token       = PASTE_TOKEN
+@warehouseId = WAREHOUSE_UUID
+@warehouse2  = WAREHOUSE_2_UUID
+@productId   = PRODUCT_UUID
+@poId        = PURCHASE_ORDER_UUID
+@poItemId    = PO_ITEM_UUID
+@orderId     = SALES_ORDER_UUID
+@orderItemId = SALES_ORDER_ITEM_UUID
+@customerId  = CUSTOMER_UUID
+@transferId  = TRANSFER_UUID
+
+### Product with pack/carton barcodes, wholesale tier and VAT
+PATCH {{baseUrl}}/products/{{productId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "retail_price": "3.00",
+  "wholesale_price": "2.50",
+  "wholesale_min_qty": 10,
+  "pack_size": 10, "pack_barcode": "8901234500010",
+  "carton_size": 100, "carton_barcode": "8901234500100",
+  "tax_rate": "0"
+}
+
+### Price tiers for a quantity
+GET {{baseUrl}}/products/{{productId}}/pricing/?quantity=12&customer_type=retail
+Authorization: Bearer {{token}}
+
+### Inventory ledger (every stock in/out): filters product, warehouse, movement_type, reference, date_from, date_to
+GET {{baseUrl}}/inventory-ledger/?product={{productId}}
+Authorization: Bearer {{token}}
+
+### Stock count: set to counted figure
+POST {{baseUrl}}/stock-adjustments/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "warehouse_id": "{{warehouseId}}",
+  "adjusted_at": "2026-11-30T18:00:00+06:00",
+  "reason": "count",
+  "notes": "Month-end count",
+  "items": [ { "product_id": "{{productId}}", "counted_quantity": 47 } ]
+}
+
+### Damage / expired: remove 3 (adjusted_at = date AND time it happened, mandatory, not in the future)
+POST {{baseUrl}}/stock-adjustments/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "warehouse_id": "{{warehouseId}}",
+  "adjusted_at": "2026-11-30T10:30:00+06:00",
+  "reason": "damage",
+  "items": [ { "product_id": "{{productId}}", "quantity_change": -3, "note": "wet" } ]
+}
+
+### Transfer between warehouses (dispatch_now=true skips the draft step)
+POST {{baseUrl}}/stock-transfers/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "from_warehouse_id": "{{warehouseId}}",
+  "to_warehouse_id": "{{warehouse2}}",
+  "items": [ { "product_id": "{{productId}}", "quantity": 20 } ]
+}
+
+###
+POST {{baseUrl}}/stock-transfers/{{transferId}}/dispatch/
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/stock-transfers/{{transferId}}/receive/
+Authorization: Bearer {{token}}
+
+###
+POST {{baseUrl}}/stock-transfers/{{transferId}}/cancel/
+Authorization: Bearer {{token}}
+
+### Receive PART of a PO (omit items to receive everything pending)
+POST {{baseUrl}}/purchase-orders/{{poId}}/receive/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "items": [ { "item_id": "{{poItemId}}", "quantity": 40 } ], "notes": "first truck" }
+
+### Goods receipts of a PO
+GET {{baseUrl}}/purchase-orders/{{poId}}/receipts/
+Authorization: Bearer {{token}}
+
+### Return goods to the supplier
+POST {{baseUrl}}/purchase-orders/{{poId}}/returns/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "items": [ { "item_id": "{{poItemId}}", "quantity": 2 } ], "reason": "broken" }
+
+### Supplier pays us back (when balance is negative)
+POST {{baseUrl}}/purchase-orders/{{poId}}/receive-refund/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "amount": "10", "method": "cash" }
+
+### Cancel a draft / ordered PO
+POST {{baseUrl}}/purchase-orders/{{poId}}/cancel/
+Authorization: Bearer {{token}}
+
+### Edit a draft sales order (items replace all lines)
+PATCH {{baseUrl}}/sales-orders/{{orderId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "discount": "20",
+  "items": [ { "product_id": "{{productId}}", "quantity": 2, "unit_type": "pack", "discount": "5" } ]
+}
+
+### Ship with tracking
+POST {{baseUrl}}/sales-orders/{{orderId}}/ship/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "carrier": "Sundarban Courier", "tracking_number": "SC-123" }
+
+### Cancel (restores stock; refuse if paid — return instead)
+POST {{baseUrl}}/sales-orders/{{orderId}}/cancel/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "reason": "customer changed mind" }
+
+### Sales return. returned_at = date AND time the goods came back (mandatory, not in the future, not before the sale)
+### return_type: market_return (default) | exchange | damaged | expired  (damaged / expired never go back to stock)
+### refund_method: credit | cash | card | mobile_banking | bank_transfer
+POST {{baseUrl}}/sales-orders/{{orderId}}/returns/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "returned_at": "2026-11-30T15:45:00+06:00", "return_type": "damaged", "items": [ { "item_id": "{{orderItemId}}", "quantity": 4 } ], "refund_method": "credit", "reason": "wet in transit" }
+
+### Invoice
+GET {{baseUrl}}/sales-orders/{{orderId}}/invoice/
+Authorization: Bearer {{token}}
+
+### Customer ledger + statement
+GET {{baseUrl}}/customers/{{customerId}}/ledger/
+Authorization: Bearer {{token}}
+
+###
+GET {{baseUrl}}/customers/{{customerId}}/statement/
+Authorization: Bearer {{token}}
+
+### All customers' ledger entries
+GET {{baseUrl}}/customer-ledger/?entry_type=payment&date_from=2026-10-01
+Authorization: Bearer {{token}}

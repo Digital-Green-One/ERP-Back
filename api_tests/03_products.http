@@ -1,0 +1,224 @@
+# ============================================================
+#  MODULE: Products  (apps.products)
+#  Resources: categories, products, inventory, low-stock-alerts
+#  Base: http://127.0.0.1:8003/api/v1/
+# ============================================================
+
+@baseUrl     = http://127.0.0.1:8003/api/v1
+@token       = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY5Nzc0MTcxLCJpYXQiOjE3ODU3NzUzNzEsImp0aSI6ImM5NDFmNzU3MWJlYTQxYmFhNjcwODNhZWZmZTY4NzBlIiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.HfMl2WlHyIXhutOWr1kkrot5qQRVK_AVB_kO7pbN6ZI
+@categoryId  = 73c04f4a-c1a8-419e-aa0c-445236fb150c
+@productId   = 40b6631a-6679-498f-8916-6b930927da5b
+@warehouseId = 7f36dde4-3eba-4703-8738-00e49caba4d9
+
+
+# ╔══════════════════════════════════════════╗
+# ║  CATEGORIES                              ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 1.  LIST CATEGORIES  –  GET /categories/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/categories/?parent=True&page=1&page_size=10
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  CREATE ROOT CATEGORY  –  POST /categories/
+# ────────────────────────────────────────────────
+# @name createCategory
+POST {{baseUrl}}/categories/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Electronics",
+  "parent": null,
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  CREATE SUB-CATEGORY  –  POST /categories/
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/categories/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Mobile Phones",
+  "parent": "{{categoryId}}",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  GET CATEGORY  –  GET /categories/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/categories/{{categoryId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  UPDATE CATEGORY  –  PUT /categories/{id}/
+# ────────────────────────────────────────────────
+PUT {{baseUrl}}/categories/{{categoryId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Electronics (Revised)",
+  "parent": null,
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 6.  DELETE CATEGORY  –  DELETE /categories/{id}/
+# ────────────────────────────────────────────────
+DELETE {{baseUrl}}/categories/{{categoryId}}/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  PRODUCTS                                ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 7.  LIST PRODUCTS  –  GET /products/
+#     Supports: ?search=name
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/products/?True&page=1&page_size=10
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 8.  CREATE PRODUCT  –  POST /products/
+#     type choices: "finished", "raw", "semi"
+#     unit choices: "pcs", "kg", "litre", etc.
+# ────────────────────────────────────────────────
+# @name createProduct
+POST {{baseUrl}}/products/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sku": "PROD-004",
+  "name": "Wireless Mouse new4",
+  "type": "finished",
+  "category": "{{categoryId}}",
+  "unit": "pcs",
+  "barcode": "8901234567890",
+  "cost_price": "350.00",
+  "wholesale_price": "450.00",
+  "retail_price": "550.00",
+  "pack_size": 6,
+  "pack_price": "2600.00",
+  "carton_size": 24,
+  "carton_price": "10000.00",
+  "min_stock_level": "10.000",
+  "is_active": true
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 9.  GET PRODUCT  –  GET /products/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/products/{{productId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 10. UPDATE PRODUCT  –  PATCH /products/{id}/
+# ────────────────────────────────────────────────
+PATCH {{baseUrl}}/products/{{productId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "retail_price": "599.00",
+  "wholesale_price": "480.00"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 11. DELETE PRODUCT  –  DELETE /products/{id}/
+# ────────────────────────────────────────────────
+DELETE {{baseUrl}}/products/{{productId}}/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  INVENTORY                               ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 12. LIST INVENTORY  –  GET /inventory/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/inventory/?True&page=1&page_size=10
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 13. CREATE INVENTORY RECORD  –  POST /inventory/
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/inventory/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "product": "{{productId}}",
+  "warehouse": "{{warehouseId}}",
+  "quantity": "100.000",
+  "min_stock_level": "10.000",
+  "max_stock_level": "500.000"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 14. GET INVENTORY RECORD  –  GET /inventory/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/inventory/INVENTORY_UUID_HERE/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  LOW STOCK ALERTS                        ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 15. LIST LOW STOCK ALERTS  –  GET /low-stock-alerts/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/low-stock-alerts/?True&page=1&page_size=10
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 16. RESOLVE ALERT  –  PATCH /low-stock-alerts/{id}/
+# ────────────────────────────────────────────────
+PATCH {{baseUrl}}/low-stock-alerts/ALERT_UUID_HERE/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "is_resolved": true
+}
+
+###

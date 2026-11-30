@@ -1,0 +1,170 @@
+# ============================================================
+#  MODULE: Manufacturing  (apps.manufacturing)
+#  Resources: bom (Bill of Materials), production batches
+#  Base: http://127.0.0.1:8003/api/v1/
+# ============================================================
+
+@baseUrl        = http://127.0.0.1:8003/api/v1
+@token          = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY3MTU3MzA4LCJpYXQiOjE3ODMxNTg1MDgsImp0aSI6IjFkODE0OTNkMzAzYzQ0NzBhZTY0NTNhYWZmNDEwOGNlIiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.Gv2-fTmup3VULfUc4Fri_4tKamBrGAXa7j9c2AINTcs
+@bomId          = BOM_UUID_HERE
+@productId      = FINISHED_PRODUCT_UUID_HERE
+@rawMaterialId  = RAW_MATERIAL_UUID_HERE
+@warehouseId    = WAREHOUSE_UUID_HERE
+
+
+# ╔══════════════════════════════════════════╗
+# ║  BILL OF MATERIALS (BOM)                 ║
+# ╚══════════════════════════════════════════╝
+
+# ────────────────────────────────────────────────
+# 1.  LIST BOM  –  GET /bom/
+#     Filters: ?finished_product={uuid}
+#     Search:  ?search=product_name|description
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/bom/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  CREATE BOM  –  POST /bom/
+#     cost_components type choices:
+#       "labor", "packaging", "machine", "overhead", "other"
+# ────────────────────────────────────────────────
+# @name createBOM
+POST {{baseUrl}}/bom/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "finished_product": "{{productId}}",
+  "description": "Standard production recipe for Wireless Mouse",
+  "items": [
+    {
+      "raw_material_id": "{{rawMaterialId}}",
+      "quantity_needed": "2.500"
+    },
+    {
+      "raw_material_id": "ANOTHER_RAW_MATERIAL_UUID",
+      "quantity_needed": "1.000"
+    }
+  ],
+  "cost_components": [
+    {
+      "type": "labor",
+      "description": "Assembly line workers",
+      "amount": "50.00"
+    },
+    {
+      "type": "packaging",
+      "description": "Box + foam insert",
+      "amount": "15.00"
+    },
+    {
+      "type": "machine",
+      "description": "CNC machine overhead",
+      "amount": "25.00"
+    }
+  ]
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  GET BOM  –  GET /bom/{id}/
+# ────────────────────────────────────────────────
+GET {{baseUrl}}/bom/{{bomId}}/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  UPDATE BOM  –  PUT /bom/{id}/
+# ────────────────────────────────────────────────
+PUT {{baseUrl}}/bom/{{bomId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "finished_product": "{{productId}}",
+  "description": "Updated recipe v2",
+  "items": [
+    {
+      "raw_material_id": "{{rawMaterialId}}",
+      "quantity_needed": "3.000"
+    }
+  ],
+  "cost_components": []
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  ADD COST COMPONENT  –  POST /bom/{id}/add-cost-component/
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/bom/{{bomId}}/add-cost-component/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "type": "overhead",
+  "description": "Factory overhead allocation",
+  "amount": "30.00"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 6.  PRODUCE (Run Production Batch)  –  POST /bom/produce/
+#     Consumes raw materials from warehouse
+#     Creates finished product stock
+#     Returns batch with full cost breakdown
+# ────────────────────────────────────────────────
+POST {{baseUrl}}/bom/produce/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "bom_id": "{{bomId}}",
+  "quantity": "50.000",
+  "warehouse_id": "{{warehouseId}}"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 7.  DELETE BOM  –  DELETE /bom/{id}/
+# ────────────────────────────────────────────────
+DELETE {{baseUrl}}/bom/{{bomId}}/
+Authorization: Bearer {{token}}
+
+###
+
+
+# ╔══════════════════════════════════════════╗
+# ║  PRODUCTION BATCHES (Read-Only)          ║
+# ╚══════════════════════════════════════════╝
+#  NOTE: Production Batches are auto-created
+#        via POST /bom/produce/ – no manual create.
+
+# ────────────────────────────────────────────────
+# 8.  LIST PRODUCTION BATCHES  –  (via router if registered)
+#     NOTE: Check if ProductionBatchViewSet is in urls.py
+#     Filters: ?finished_product={uuid} ?warehouse={uuid}
+#     Search:  ?search=batch_number
+#     Ordering: ?ordering=production_date|cost_per_unit|total_cost
+# ────────────────────────────────────────────────
+# GET {{baseUrl}}/production-batches/
+# Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 9.  COST SUMMARY  –  GET /production-batches/cost-summary/
+#     Returns total produced, total cost, avg cost per unit
+#     grouped by finished product
+# ────────────────────────────────────────────────
+# GET {{baseUrl}}/production-batches/cost-summary/
+# Authorization: Bearer {{token}}
+
+###

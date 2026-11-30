@@ -1,0 +1,138 @@
+# ============================================================
+#  MODULE: Authentication  (apps.accounts)
+#  Base:   POST/GET  http://127.0.0.1:8003/api/v1/auth/
+# ============================================================
+
+@baseUrl  = http://127.0.0.1:8003/api/v1
+@authUrl  = http://127.0.0.1:8003/api/v1/auth
+@token    = eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxODY5NTEwMDg1LCJpYXQiOjE3ODU1MTEyODUsImp0aSI6IjI2YWUzZDhiYTYwMDQyMmU4OGMwMmNhODNmODQyODQ1IiwidXNlcl9pZCI6IjI4ZjUxOTE2LTFmNDYtNDQxMi04NmIzLTdhMTJjY2NlMDM1MyJ9.oP0Qc5fij3DwePcEUVQ7TR2gJquJsLXqTtPG_SYYSoo
+
+
+# ────────────────────────────────────────────────
+# 1.  REGISTER  –  POST /auth/register/
+#     Public CUSTOMER self sign-up (creates a retail customer + login).
+#     Staff are created by an admin (/auth/users/), vendors via
+#     /suppliers/{id}/create-login/. Any "role" sent here is ignored.
+# ────────────────────────────────────────────────
+# @name register
+POST {{authUrl}}/register/
+Content-Type: application/json
+
+{
+  "first_name": "John",
+  "last_name": "Doe",
+  "email": "john.doe@erp.local",
+  "phone": "01700000001",
+  "address": "Mirpur, Dhaka",
+  "password": "StrongPass@123"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 2.  LOGIN  –  POST /auth/login/
+#     Response contains: access, refresh, user{}
+# ────────────────────────────────────────────────
+# @name login
+POST {{authUrl}}/login/
+Content-Type: application/json
+
+{
+  "email": "admin@erp.com",
+  "password": "admin123456"
+}
+
+
+###
+
+POST {{authUrl}}/login/
+Content-Type: application/json
+
+{
+  "email": "sales@erp.com",
+  "password": "sales123456"
+}
+
+
+###
+
+# ────────────────────────────────────────────────
+# 3.  REFRESH TOKEN  –  POST /auth/refresh/
+# ────────────────────────────────────────────────
+POST {{authUrl}}/refresh/
+Content-Type: application/json
+
+{
+  "refresh": "YOUR_REFRESH_TOKEN_HERE"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 4.  MY PROFILE  –  GET /auth/profile/
+# ────────────────────────────────────────────────
+GET {{authUrl}}/profile/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 5.  UPDATE PROFILE  –  PUT /auth/profile/
+# ────────────────────────────────────────────────
+PUT {{authUrl}}/profile/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "first_name": "John",
+  "last_name": "Updated",
+  "phone": "01700000099"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 6.  LIST USERS  –  GET /auth/users/
+# ────────────────────────────────────────────────
+GET {{authUrl}}/users/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 7.  GET SINGLE USER  –  GET /auth/users/{id}/
+# ────────────────────────────────────────────────
+GET {{authUrl}}/users/USER_UUID_HERE/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 8.  LIST ROLES  –  GET /auth/roles/
+# ────────────────────────────────────────────────
+GET {{authUrl}}/roles/
+Authorization: Bearer {{token}}
+
+###
+
+# ────────────────────────────────────────────────
+# 9.  CREATE ROLE  –  POST /auth/roles/
+# ────────────────────────────────────────────────
+POST {{authUrl}}/roles/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "sales_manager",
+  "description": "Manages sales orders and customers"
+}
+
+###
+
+# ────────────────────────────────────────────────
+# 10. AUDIT LOGS  –  GET /auth/audit-logs/
+# ────────────────────────────────────────────────
+GET {{authUrl}}/audit-logs/
+Authorization: Bearer {{token}}
+
+###

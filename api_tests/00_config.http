@@ -1,0 +1,32 @@
+# ============================================================
+#  ERP API – Shared Configuration (REST Client Variables)
+#  VS Code Extension: REST Client (humao.rest-client)
+# ============================================================
+#
+#  HOW TO USE:
+#  1. Install "REST Client" extension in VS Code
+#  2. Open any .http file
+#  3. Click "Send Request" above a request block
+#  4. Run auth/01_auth.http → Login first, then copy
+#     the token into @token variable below (or use env files)
+#
+# ============================================================
+
+@baseUrl    = http://127.0.0.1:8003/api/v1
+@authUrl    = http://127.0.0.1:8003/api/v1/auth
+
+# ── Paste your JWT access token here after login ──
+@token      = YOUR_ACCESS_TOKEN_HERE
+
+# ── Common UUIDs (fill in after creating resources) ──
+@warehouseId    = WAREHOUSE_UUID
+@categoryId     = CATEGORY_UUID
+@productId      = PRODUCT_UUID
+@supplierId     = SUPPLIER_UUID
+@customerId     = CUSTOMER_UUID
+@purchaseOrderId = PO_UUID
+@salesOrderId   = SALES_ORDER_UUID
+@bomId          = BOM_UUID
+@employeeId     = EMPLOYEE_UUID
+@accountId      = ACCOUNT_UUID
+@payrollRunId   = PAYROLL_RUN_UUID

@@ -1,0 +1,101 @@
+# ============================================================
+#  Companies (organizations): switch, settings, setup wizard,
+#  and the platform admin's list (see README "Companies")
+# ============================================================
+
+@baseUrl  = http://127.0.0.1:8003/api/v1
+@authUrl  = http://127.0.0.1:8003/api/v1/auth
+@token    = PASTE_TOKEN
+@refresh  = PASTE_REFRESH_TOKEN
+@orgId    = ORGANIZATION_UUID
+
+### Sign in to a company (optional: organization = id or short name; default the one used last)
+POST {{authUrl}}/login/
+Content-Type: application/json
+
+{ "email": "admin@erp.com", "password": "admin123456", "audience": "staff", "organization": "main" }
+
+### Where can I go? (user.organization = now, user.organizations = all I can switch to)
+GET {{authUrl}}/profile/
+Authorization: Bearer {{token}}
+
+### Work in another company: new token pair for it (the old refresh token is retired)
+POST {{authUrl}}/switch-organization/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "organization": "{{orgId}}", "refresh": "{{refresh}}" }
+
+### This company's details and settings (staff read; admins change)
+GET {{baseUrl}}/organization/
+Authorization: Bearer {{token}}
+
+### Change them (admins)
+PATCH {{baseUrl}}/organization/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "legal_name": "Acme Plastics Ltd.",
+  "address": "Tejgaon, Dhaka",
+  "tax_number": "000123456-0101",
+  "timezone": "Asia/Dhaka",
+  "fiscal_year_start_month": 7,
+  "number_prefixes": { "SO": "INV", "PO": "PUR" }
+}
+
+### Setup wizard: what is still missing
+GET {{baseUrl}}/organization/setup/
+Authorization: Bearer {{token}}
+
+### Setup done (also gives each shop its cash drawer)
+POST {{baseUrl}}/organization/setup/
+Authorization: Bearer {{token}}
+
+### A portal link's company name (no login)
+GET {{baseUrl}}/organization/public/
+X-Organization: main
+
+### Customer sign-up on one company's portal (no login)
+POST {{authUrl}}/register/
+X-Organization: main
+Content-Type: application/json
+
+{ "first_name": "Rina", "last_name": "Akter", "email": "rina@example.com", "phone": "01811000222",
+  "password": "Strong-pass-123" }
+
+# ── platform admins (superusers) ──
+
+### Every company of the group
+GET {{baseUrl}}/platform/organizations/
+Authorization: Bearer {{token}}
+
+### New company, with its first admin (an existing email just joins; password only for a new login)
+POST {{baseUrl}}/platform/organizations/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Acme Plastics",
+  "currency": "BDT",
+  "timezone": "Asia/Dhaka",
+  "admin": { "email": "admin@acme.example", "first_name": "Karim", "password": "Strong-pass-123" }
+}
+
+### Switch a company off (its members can't open it; nothing is deleted)
+PATCH {{baseUrl}}/platform/organizations/{{orgId}}/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "is_active": false }
+
+### Platform admins: what one company may have (allowed / available / enabled)
+GET {{baseUrl}}/platform/organizations/{{orgId}}/modules/
+Authorization: Bearer {{token}}
+
+### Take manufacturing away from it (its admins no longer see it, nor the features that need it)
+PATCH {{baseUrl}}/platform/organizations/{{orgId}}/modules/
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{"modules": {"manufacturing": false}}
