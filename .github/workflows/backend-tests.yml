@@ -1,0 +1,51 @@
+# Backend checks on every push / pull request.
+# Runs the suite on SQLite (fast, what developers use) and on PostgreSQL (what production uses:
+# real row locks, so the lock-order tests in apps/commerce/sales/tests_concurrency.py only run there).
+name: backend-tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: erp
+          POSTGRES_PASSWORD: erp
+          POSTGRES_DB: erp
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U erp"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-secret
+      DB_ENGINE: ${{ matrix.db }}
+      DB_NAME: erp
+      DB_USER: erp
+      DB_PASSWORD: erp
+      DB_HOST: localhost
+      DB_PORT: '5432'
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'   # same as the Dockerfile
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Django checks
+        run: |
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+      - name: Tests (random order, so tests that depend on each other show up)
+        run: python manage.py test --shuffle

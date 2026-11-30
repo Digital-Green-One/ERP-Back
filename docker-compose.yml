@@ -1,0 +1,17 @@
+services:
+  web:
+    build: .
+    container_name: erp_unified_backend
+    restart: unless-stopped
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+    environment:
+      # the SQLite file lives in the volume, so it survives rebuilds
+      SQLITE_PATH: /app/data/db.sqlite3
+    volumes:
+      - erp_data:/app/data
+
+volumes:
+  erp_data:

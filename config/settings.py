@@ -1,0 +1,183 @@
+import os
+from pathlib import Path
+from datetime import timedelta
+from dotenv import load_dotenv
+
+load_dotenv()
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+SECRET_KEY = os.getenv('DJANGO_SECRET_KEY')
+DEBUG = os.getenv('DJANGO_DEBUG', 'False') == 'True'
+
+ALLOWED_HOSTS = [h.strip() for h in os.getenv('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()]
+
+# Set CORS_ALLOWED_ORIGINS="https://app.example.com" in production.
+# When it is not set, every origin is allowed (old behaviour, fine for local development).
+CORS_ALLOWED_ORIGINS = [o.strip() for o in os.getenv('CORS_ALLOWED_ORIGINS', '').split(',') if o.strip()]
+CORS_ALLOW_ALL_ORIGINS = not CORS_ALLOWED_ORIGINS
+CORS_ALLOW_HEADERS = [
+    'accept', 'authorization', 'content-type', 'origin', 'user-agent',
+    'x-csrftoken', 'x-requested-with', 'x-machine-key',
+    'x-organization',   # a company's public portal pages (sign-up), see apps/core/tenancy/middleware.py
+]
+
+# ── Apps ──
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+
+    # Third party
+    'rest_framework',
+    'rest_framework_simplejwt',
+    'rest_framework_simplejwt.token_blacklist',
+    'django_filters',
+    'corsheaders',
+
+    # Our apps, grouped by SERVICE (see common/boundaries.py and docs/MODULARITY.md); app labels stay the short names.
+    # auth: identity, companies, access, audit, notifications, module & feature switches
+    'apps.core.tenancy',
+    'apps.core.accounts',
+    'apps.core.audit',
+    'apps.core.notifications',
+    'apps.core.system',
+    # finance: payments, money accounts, cash & bank, expenses, general ledger
+    'apps.finance.payments',
+    'apps.finance.treasury',
+    'apps.finance.expenses',
+    'apps.finance.accounting',
+    # hrm: employees, attendance, leave, payroll
+    'apps.people.hr',
+    'apps.people.payroll',
+    # scm: stock, purchasing, manufacturing, selling, due collection, customer / vendor portal
+    'apps.scm.products',
+    'apps.scm.purchases',
+    'apps.scm.manufacturing',
+    'apps.scm.warehouse',
+    'apps.commerce.sales',
+    'apps.commerce.collection',
+    'apps.channels.portal',
+    # reporting: dashboard and reports across the services
+    'apps.channels.reports',
+    'common',
+]
+
+AUTH_USER_MODEL = 'accounts.User'
+
+MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware',
+    'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
+    'django.contrib.sessions.middleware.SessionMiddleware',
+    'django.middleware.common.CommonMiddleware',
+    'django.middleware.csrf.CsrfViewMiddleware',
+    'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'django.contrib.messages.middleware.MessageMiddleware',
+    # Which organization the request is for (from the login token); every query is filtered to it
+    'apps.core.tenancy.middleware.TenantMiddleware',
+    # Logs every write request of employees, customers and vendors
+    'apps.core.audit.middleware.AuditLogMiddleware',
+    # API calls to a module that is turned off get 403 (see apps/core/system)
+    'apps.core.system.middleware.ModuleGateMiddleware',
+]
+
+ROOT_URLCONF = 'config.urls'
+
+TEMPLATES = [
+    {
+        'BACKEND': 'django.template.backends.django.DjangoTemplates',
+        'DIRS': [],
+        'APP_DIRS': True,
+        'OPTIONS': {
+            'context_processors': [
+                'django.template.context_processors.debug',
+                'django.template.context_processors.request',
+                'django.contrib.auth.context_processors.auth',
+                'django.contrib.messages.context_processors.messages',
+            ],
+        },
+    },
+]
+
+# DB_ENGINE=postgres uses PostgreSQL (recommended for production: real row locking for
+# stock and document numbers). Anything else uses the local SQLite file.
+if os.getenv('DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql'):
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'erp_db'),
+            'USER': os.getenv('DB_USER', 'erp_user'),
+            'PASSWORD': os.getenv('DB_PASSWORD'),
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '5432'),
+            'ATOMIC_REQUESTS': True,
+        }
+    }
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': os.getenv('SQLITE_PATH', str(BASE_DIR / 'db.sqlite3')),
+            'ATOMIC_REQUESTS': True,
+        }
+    }
+
+TIME_ZONE = os.getenv('TIME_ZONE', 'Asia/Dhaka')
+
+# Customers created automatically at checkout (unknown phone) must pay in full
+# until staff give them a credit limit. Set to True to allow due for them right away.
+# Default of the feature 'sales.auto_customer_due'; admins can change it at /api/v1/system/features/.
+AUTO_CUSTOMER_ALLOW_DUE = os.getenv('AUTO_CUSTOMER_ALLOW_DUE', 'False') == 'True'
+USE_TZ = True
+
+# ── REST Framework ──
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': [
+        'apps.core.tenancy.authentication.TenantJWTAuthentication',
+    ],
+    # Employees only, checked against each view's role_access. Customer / vendor logins
+    # use the /api/v1/portal/ endpoints.
+    'DEFAULT_PERMISSION_CLASSES': [
+        'common.permissions.AccessPermission',
+    ],
+    'DEFAULT_FILTER_BACKENDS': [
+        'django_filters.rest_framework.DjangoFilterBackend',
+        'rest_framework.filters.SearchFilter',
+        'rest_framework.filters.OrderingFilter',
+    ],
+    'DEFAULT_PAGINATION_CLASS': 'common.pagination.StandardPagination',
+    'PAGE_SIZE': 20,
+    'EXCEPTION_HANDLER': 'common.exceptions.custom_exception_handler',
+    'DEFAULT_THROTTLE_CLASSES': ['rest_framework.throttling.ScopedRateThrottle'],
+    'DEFAULT_THROTTLE_RATES': {'auth': os.getenv('AUTH_THROTTLE_RATE', '20/min')},
+}
+
+# ── JWT ──
+SIMPLE_JWT = {
+    'ACCESS_TOKEN_LIFETIME': timedelta(hours=int(os.getenv('JWT_ACCESS_HOURS', '12'))),
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=int(os.getenv('JWT_REFRESH_DAYS', '7'))),
+    'ROTATE_REFRESH_TOKENS': True,
+    'BLACKLIST_AFTER_ROTATION': True,
+    'UPDATE_LAST_LOGIN': True,
+}
+
+STATIC_URL = '/static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Where each service lives, for a frontend / gateway to route by (see /api/v1/system/manifest/ → services).
+# Empty = same host as this API, which is how the single deployable runs today; set one when a service moves
+# out (docs/MODULARITY.md). 'ai' is the separate assistant service (ERP_AI).
+SERVICE_URLS = {name: os.getenv(f'ERP_{name.upper()}_URL', '').rstrip('/')
+                for name in ('auth', 'finance', 'hrm', 'scm', 'reporting', 'ai')}
+
+# tests work inside the first organization (common/testing.py)
+TEST_RUNNER = 'common.testing.TenantTestRunner'
+# ── Log retention (see apps/core/audit/log_retention.py; `python manage.py prune_logs` daily) ──
+AUDIT_LOG_KEEP_DAYS = int(os.getenv('AUDIT_LOG_KEEP_DAYS', '180'))     # every API call / login
+CHANGE_LOG_KEEP_DAYS = int(os.getenv('CHANGE_LOG_KEEP_DAYS', '730'))   # old → new on major records
