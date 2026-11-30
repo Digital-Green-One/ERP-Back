@@ -1,0 +1,29 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}
+<div class="breadcrumbs">
+  <a href="{% url 'admin:index' %}">Home</a> › <a href="{% url 'admin:erp-reports' %}">Reports</a>{% if slug %} › {{ title }}{% endif %}
+</div>
+{% endblock %}
+{% block content %}
+<div id="content-main">
+  <p>{% for s, name in reports %}<a href="{% url 'admin:erp-report' s %}"{% if s == slug %} style="font-weight:bold"{% endif %}>{{ name }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+
+  {% if slug %}
+    {% if fields or group_by %}
+    <form method="get" style="margin:12px 0">
+      {% for name, value in fields %}
+        <label>{{ name }} <input type="{% if 'date' in name %}date{% elif name == 'month' %}month{% else %}text{% endif %}" name="{{ name }}" value="{{ value }}" size="12"></label>
+      {% endfor %}
+      {% if group_by %}
+        <label>group_by
+          <select name="group_by">{% for g in group_by %}<option value="{{ g }}"{% if g == current_group_by %} selected{% endif %}>{{ g }}</option>{% endfor %}</select>
+        </label>
+      {% endif %}
+      <input type="submit" value="Show">
+    </form>
+    {% endif %}
+    {% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+    <div class="module">{{ table }}</div>
+  {% endif %}
+</div>
+{% endblock %}

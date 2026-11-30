@@ -1,0 +1,18 @@
+{% extends "admin/index.html" %}
+{% block content %}
+<div class="module" style="margin-bottom:20px">
+  <table style="width:100%">
+    <caption><a href="{% url 'admin:erp-reports' %}" class="section">Reports</a></caption>
+    <tr><th scope="row">
+      <a href="{% url 'admin:erp-report' 'dashboard' %}">Dashboard</a> ·
+      <a href="{% url 'admin:erp-report' 'sales' %}">Sales</a> ·
+      <a href="{% url 'admin:erp-report' 'profit-loss' %}">Profit &amp; Loss</a> ·
+      <a href="{% url 'admin:erp-report' 'stock-ledger' %}">Monthly Stock</a> ·
+      <a href="{% url 'admin:erp-report' 'receivables' %}">Customer Dues</a> ·
+      <a href="{% url 'admin:erp-report' 'production-live' %}">Live Production</a> ·
+      <a href="{% url 'admin:erp-reports' %}">All reports…</a>
+    </th></tr>
+  </table>
+</div>
+{{ block.super }}
+{% endblock %}
