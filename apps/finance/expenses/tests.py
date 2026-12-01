@@ -1,7 +1,6 @@
 from decimal import Decimal as D
 
 from django.test import TestCase
-from django.utils import timezone
 
 from apps.finance.payments.models import MoneyAccount, Payment
 from apps.scm.purchases.models import PurchaseOrder, Supplier
@@ -50,20 +49,19 @@ class ExpenseTests(TestCase):
         self.assertEqual({r['method']: D(r['amount']) for r in res.data['rows']},
                          {'cash': D('100'), 'bank_transfer': D('50')})
 
-    def test_daily_closing_takes_cash_expenses_unless_typed_or_switched_off(self):
-        self.spend('120')
-        self.spend('30', method='bank_transfer')                                     # not from the drawer
-        today = str(timezone.localdate())
-        close = lambda **extra: self.client.post('/api/v1/daily-closings/close-day/', {
-            'date': today, 'warehouse_id': str(self.shop.id), 'cash_in_drawer': '0', **extra}, format='json')
-        self.assertEqual(D(close().data['total_expenses']), D('120'))
-        self.assertEqual(D(close(total_expenses='75').data['total_expenses']), D('75'))  # typed wins
+    def test_sales_profit_and_loss_takes_its_expenses_from_posted_expenses(self):
+        self.spend('100')
+        self.spend('50', method='bank_transfer')
+        void_me = self.spend('999').data
+        self.client.post(f"/api/v1/expenses/{void_me['id']}/void/", {'reason': 'wrong'}, format='json')
+        res = api(make_user('boss@test.com', superuser=True)).get('/api/v1/reports/profit-loss/')
+        self.assertEqual(res.status_code, 200, res.data)
+        self.assertEqual(D(res.data['expenses']), D('150'))
 
+    def test_expenses_are_refused_while_the_module_is_off(self):
         admin = api(make_user('admin@test.com', superuser=True))
         admin.patch('/api/v1/system/modules/expenses/', {'enabled': False}, format='json')
-        self.assertEqual(D(close().data['total_expenses']), D('0'))
-        self.assertEqual(self.spend().status_code, 403)                              # module off
-
+        self.assertEqual(self.spend().status_code, 403)
 
     def make_po(self, status='ordered'):
         supplier, _ = Supplier.objects.get_or_create(supplier_code='S1', defaults={'company_name': 'Supplier', 'phone': '1'})

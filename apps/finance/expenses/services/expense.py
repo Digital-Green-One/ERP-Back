@@ -1,10 +1,9 @@
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Sum
 from django.utils import timezone
 
-from apps.core.system.services import feature_enabled
 from apps.finance.payments.models import MoneyAccount, Payment
 from apps.finance.payments.services import PaymentService
 from common.events import publish
@@ -85,16 +84,6 @@ class ExpenseService:
             payment.delete()
         publish('expenses.expense_voided', expense=expense)
         return expense
-
-    @staticmethod
-    def cash_expenses_for_closing(warehouse_id, date):
-        """Cash expenses of a shop on a day, for its daily closing (0 when the feature is off)."""
-        if not feature_enabled('expenses.in_daily_closing'):
-            return ZERO
-        return Expense.objects.filter(
-            Q(warehouse_id=warehouse_id) | Q(money_account__warehouse_id=warehouse_id),
-            status='posted', date=date, method='cash',
-        ).aggregate(t=Sum('amount'))['t'] or ZERO
 
     @staticmethod
     def report(date_from, date_to, group_by='category', warehouse_id=None):

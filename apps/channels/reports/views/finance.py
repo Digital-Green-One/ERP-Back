@@ -3,7 +3,7 @@ from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.commerce.collection.models import DailyClosing
+from apps.finance.expenses.models import Expense
 from apps.scm.purchases.models import PurchaseOrder
 from apps.commerce.sales.models import SalesOrder, SalesReturn
 from .base import OPEN_SALES, REPORT_ACCESS, sales_in_range, SALES_TOTALS, ZERO
@@ -19,8 +19,8 @@ class ProfitLossView(APIView):
         t = orders.aggregate(**SALES_TOTALS)
         cost = t['cost'] or ZERO
         gross_profit = t['profit'] or ZERO
-        expenses = DailyClosing.objects.filter(date__gte=date_from, date__lte=date_to).aggregate(
-            total=Sum('total_expenses'))['total'] or ZERO
+        expenses = Expense.objects.filter(status='posted', date__gte=date_from, date__lte=date_to).aggregate(
+            total=Sum('amount'))['total'] or ZERO
         net_revenue = gross_profit + cost
         returns = SalesReturn.objects.filter(
             created_at__date__gte=date_from, created_at__date__lte=date_to

@@ -36,7 +36,7 @@ class Expense(TenantModel):
     method = models.CharField(max_length=20)                     # a Payment method (cash, bank_transfer, …)
     money_account = models.ForeignKey('finance.MoneyAccount', on_delete=models.PROTECT, null=True, blank=True,
                                       related_name='expenses')
-    # the shop / factory the expense is for (its daily closing counts it when paid in cash)
+    # the shop / factory the expense is for
     warehouse = models.ForeignKey('warehouse.Warehouse', on_delete=models.PROTECT, null=True, blank=True,
                                   related_name='expenses')
     # optional: the purchase this cost belongs to (freight, unloading, duty …). It only links the two for
