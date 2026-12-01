@@ -25,16 +25,34 @@ Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/END_TO_END_FLOW.m
 
 ---
 
-## Quick start
+## Quick start (3 commands)
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env            # then set DJANGO_SECRET_KEY
-python manage.py migrate        # creates the SQLite file and the first company ("My company")
-python manage.py seed_all       # demo company: logins, stock, purchases, sales, employees, payroll, books
+# 1. set up: virtual environment, packages, settings file
+python3 -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && cp .env.example .env
+
+# 2. create the database (SQLite file + first company) and fill it with a demo company
+python manage.py migrate && python manage.py seed_all
+
+# 3. start the API on http://127.0.0.1:8003
 python manage.py runserver 8003
 ```
+
+Log in with the **email as the username** (the frontend login page, or `POST /api/v1/auth/login/`):
+
+| Who | Email (username) | Password |
+|-----|-------|----------|
+| platform admin (all companies) | admin@erp.com | admin123456 |
+| company admin (owner) | owner@erp.com | owner123456 |
+| manager | manager@erp.com | manager123456 |
+| sales | sales@erp.com | sales123456 |
+| hr | hr@erp.com | hr123456 |
+| accountant | accountant@erp.com | accountant123456 |
+
+`seed_all` makes the demo company: logins, stock, purchases, sales, employees, payroll and books. The passwords are
+for trying it out only: change them (or do not run `seed_all`) in production. In `.env`, change `DJANGO_SECRET_KEY`
+from the placeholder before using the app for real. Open `http://127.0.0.1:8003/admin/` for the Django admin
+(platform admin login).
 
 Without demo data, install only what a company starts with (roles and access groups, chart of accounts,
 cash / bank / wallet accounts, expense categories, HR and salary setup), then make a platform admin:
@@ -43,17 +61,6 @@ cash / bank / wallet accounts, expense categories, HR and salary setup), then ma
 python manage.py install_starter
 python manage.py createsuperuser
 ```
-
-Demo logins created by `seed_all`:
-
-| Who | Email | Password |
-|-----|-------|----------|
-| platform admin (all companies) | admin@erp.com | admin123456 |
-| company admin (owner) | owner@erp.com | owner123456 |
-| manager | manager@erp.com | manager123456 |
-| sales | sales@erp.com | sales123456 |
-| hr | hr@erp.com | hr123456 |
-| accountant | accountant@erp.com | accountant123456 |
 
 Docker: `docker compose up -d` (migrates on start, gunicorn on port 8003, SQLite in a volume). A new database has the
 first company but no roles, chart of accounts or leave types: run
