@@ -5,7 +5,7 @@ keeps books. One codebase, SQLite by default (PostgreSQL in production), **multi
 group in one installation) and built as a **modular monolith** that can later be split into services:
 auth, scm, hrm, finance, reporting. See [`docs/MODULARITY.md`](docs/MODULARITY.md).
 
-- **Stack:** Django 4.2, Django REST Framework, SimpleJWT, django-filter, SQLite (dev) / PostgreSQL (prod)
+- **Stack:** Django 5.2 LTS, Django REST Framework, SimpleJWT, django-filter, SQLite (dev) / PostgreSQL (prod)
 - **API base:** `/api/v1/` · **Admin:** `/admin/` · **Admin reports:** `/admin/reports/`
 - **Frontend:** `../frontend` (Next.js, port 3008) talks to this API on port 8003 in development
 - **No POS:** selling is done with sales orders (with an optional payment taken on the spot) and due collection
@@ -59,8 +59,8 @@ Docker: `docker compose up -d` (migrates on start, gunicorn on port 8003, SQLite
 first company but no roles, chart of accounts or leave types: run
 `docker compose exec web python manage.py install_starter` once (or `seed_all` for the demo).
 
-> **Python version:** use Python 3.11–3.13. Django 4.2 does not support Python 3.14 (the API works, but Django admin
-> list pages crash).
+> **Python version:** Django 5.2 LTS supports Python 3.10–3.14 (security fixes until April 2028). The Dockerfile and CI
+> use 3.11.
 
 ## Configuration
 
