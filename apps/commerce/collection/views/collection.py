@@ -1,41 +1,47 @@
-from django.db.models import Sum, Count
-from rest_framework import viewsets, mixins, status
+from django.db.models import Count, Q, F
+from django.http import Http404
+from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
-from django.utils import timezone
 
 from apps.commerce.sales.models import Customer
-from ..models import DailyCollection
-from ..serializers import DailyCollectionSerializer, CollectionCreateSerializer
+from ..serializers import CollectionCreateSerializer
 from ..services import CollectionService
 
 
-class DailyCollectionViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelViewSet):
-    """Due collections. They create payments, so they cannot be edited or deleted."""
-    queryset = DailyCollection.objects.select_related(
-        'customer', 'sales_order', 'collector'
-    ).all()
-    serializer_class = DailyCollectionSerializer
-    filterset_fields = ['customer', 'method', 'date', 'collector', 'source']
-    search_fields = ['collection_number', 'customer__name', 'customer__phone']
+class CollectionViewSet(viewsets.GenericViewSet):
+    """
+    Due collections. A collection is the payments that share one COL number (see services/collection.py), so
+    it is listed and read here but has no table, and (like any payment) cannot be edited or deleted.
+    """
+    lookup_field = 'pk'
+    lookup_value_regex = '[^/]+'                       # the collection number, e.g. COL-0001
     permission_entity = 'collection.collections'
+    permission_labels = {'customer_dues': 'See customer dues'}
     role_access = {'read': ['collector', 'accountant', 'sales'], 'write': ['collector', 'accountant', 'sales']}
+    action_role_access = {'customer_dues': ['collector', 'accountant', 'sales']}
 
     def get_queryset(self):
-        qs = super().get_queryset()
-        # Filter by today if requested
-        today = self.request.query_params.get('today')
-        if today == 'true':
-            qs = qs.filter(date=timezone.localdate())
-        return qs
+        return CollectionService.payments()
 
-    def create(self, request, *args, **kwargs):
+    def list(self, request):
+        rows = CollectionService.grouped(CollectionService.filtered(request.query_params))
+        page = self.paginate_queryset(rows)
+        return self.get_paginated_response(CollectionService.present(page))
+
+    def retrieve(self, request, pk=None):
+        collection = CollectionService.get(pk)
+        if collection is None:
+            raise Http404
+        return Response(collection)
+
+    def create(self, request):
         serializer = CollectionCreateSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
 
         try:
-            collection = CollectionService.record_collection(
+            number = CollectionService.record_collection(
                 customer_id=data['customer_id'],
                 amount=data['amount'],
                 method=data['method'],
@@ -43,15 +49,11 @@ class DailyCollectionViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
                 sales_order_id=data.get('sales_order_id'),
                 reference=data['reference'],
                 notes=data['notes'],
-                source=data['source'],
             )
         except ValueError as e:
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
-        return Response(
-            DailyCollectionSerializer(collection).data,
-            status=status.HTTP_201_CREATED,
-        )
+        return Response(CollectionService.get(number), status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=['get'], url_path='due-orders')
     def due_orders(self, request):
@@ -79,22 +81,25 @@ class DailyCollectionViewSet(mixins.CreateModelMixin, viewsets.ReadOnlyModelView
             } for o in orders],
         })
 
+    @action(detail=False, methods=['get'], url_path='customer-dues')
+    def customer_dues(self, request):
+        """Every customer with an outstanding balance (from the customer ledger), the biggest first."""
+        customers = Customer.objects.filter(ledger_balance__gt=0)
+        if request.query_params.get('type'):
+            customers = customers.filter(type=request.query_params['type'])
+        customers = customers.annotate(
+            total_due=F('ledger_balance'),
+            open_orders=Count(
+                'sales_orders',
+                filter=Q(sales_orders__balance__gt=0) & ~Q(sales_orders__status__in=['draft', 'cancelled']),
+            ),
+        ).values(
+            'id', 'customer_code', 'name', 'phone', 'type', 'credit_limit', 'open_orders', 'total_due',
+        ).order_by('-total_due')
+
+        return Response(list(customers))
+
     @action(detail=False, methods=['get'], url_path='today-summary')
     def today_summary(self, request):
         """Today's collection summary."""
-        today = timezone.localdate()
-        todays = DailyCollection.objects.filter(date=today)
-        summary = todays.aggregate(
-            total_amount=Sum('amount'),
-            total_entries=Count('id'),
-        )
-        by_method = todays.values('method').annotate(total=Sum('amount'), count=Count('id'))
-        by_collector = todays.values('collector_id', 'collector__first_name').annotate(
-            total=Sum('amount'), count=Count('id')
-        )
-
-        return Response({
-            'summary': summary,
-            'by_method': list(by_method),
-            'by_collector': list(by_collector),
-        })
+        return Response(CollectionService.today_summary())

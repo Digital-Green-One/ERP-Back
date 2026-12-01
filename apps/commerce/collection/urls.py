@@ -5,8 +5,7 @@ from rest_framework.routers import DefaultRouter
 from . import views
 
 router = DefaultRouter()
-router.register('collections', views.DailyCollectionViewSet, basename='collection')
-router.register('daily-closings', views.DailyClosingViewSet, basename='daily-closing')
+router.register('collections', views.CollectionViewSet, basename='collection')
 
 urlpatterns = [
     path('', include(router.urls)),

@@ -1,2 +1,1 @@
-from .collection import DailyCollectionViewSet
-from .closing import DailyClosingViewSet
+from .collection import CollectionViewSet

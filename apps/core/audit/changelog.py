@@ -49,8 +49,6 @@ TRACKED = {
     'payroll.PayrollRun': lambda o: o.run_number,
     'manufacturing.BillOfMaterials': lambda o: str(o),
     'manufacturing.Machine': lambda o: f"{o.code} - {o.name}",
-    'collection.DailyCollection': lambda o: o.collection_number,
-    'collection.DailyClosing': lambda o: f"Closing {o.date}",
     'accounts.User': lambda o: o.email,
     'accounts.Role': lambda o: o.name,
     'accounts.AccessGroup': lambda o: o.name,

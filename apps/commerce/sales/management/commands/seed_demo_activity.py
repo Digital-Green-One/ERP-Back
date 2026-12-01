@@ -90,8 +90,8 @@ class Command(OrganizationCommand):
             self.stdout.write(f'  {order.order_number} to {customer}')
 
         for customer, amount, method in COLLECTIONS:
-            collection = CollectionService.record_collection(
-                Customer.objects.get(customer_code=customer).id, amount, method, user, source='office')
-            self.stdout.write(f'  {collection.collection_number} from {customer}')
+            number = CollectionService.record_collection(
+                Customer.objects.get(customer_code=customer).id, amount, method, user)
+            self.stdout.write(f'  {number} from {customer}')
 
         self.stdout.write(self.style.SUCCESS('Demo activity seeded!'))
