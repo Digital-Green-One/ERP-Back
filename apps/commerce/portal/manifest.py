@@ -1,7 +1,7 @@
 from apps.core.system.registry import Module, Feature, register
 
 register(
-    Module('portal', 'Customer & vendor portal', domain='channels', depends=('sales',),
+    Module('portal', 'Customer & vendor portal', domain='commerce', depends=('sales',),
            description='Self-service for customer and vendor logins.'),
     Feature('portal.customer_portal', 'Customer portal',
             description='Customers log in to see prices, order, and check their invoices, dues and ledger. '

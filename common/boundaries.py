@@ -9,9 +9,9 @@ the REST API with the caller's own token). See docs/MODULARITY.md.
     auth      apps/core        identity, companies (tenancy), access, audit, notifications, module / feature switches
     finance   apps/finance     payments, money accounts, cash & bank, expenses, accounting (general ledger)
     hrm       apps/people      employees, attendance, leave, payroll
-    scm       apps/scm, apps/commerce, apps/channels (portal)
+    scm       apps/scm, apps/commerce (including the portal)
                                products, stock, purchases, manufacturing, sales, due collection, customer / vendor portal
-    reporting apps/channels/reports   dashboard and reports; reads from every service (a gateway / BFF later)
+    reporting apps/reporting          dashboard and reports; reads from every service (a gateway / BFF later)
 
 The only legal ways across a boundary are
   1. the service's public API (its REST routes, and `services` / `models` of a service it is allowed to use),
@@ -28,8 +28,7 @@ SERVICE_OF_PATH = {
     'apps.people': 'hrm',
     'apps.scm': 'scm',
     'apps.commerce': 'scm',
-    'apps.channels': 'scm',
-    'apps.channels.reports': 'reporting',
+    'apps.reporting': 'reporting',
     'common': 'common',          # shared kernel: base models, events, tenancy context, sequences
 }
 
@@ -61,10 +60,8 @@ def service_of(dotted):
 
 
 def service_of_module(key, domain):
-    """The service of a registered module (see registry.Module): its domain, except the reports module."""
-    if key == 'reports':
-        return 'reporting'
-    return {'core': 'auth', 'finance': 'finance', 'people': 'hrm'}.get(domain, 'scm')
+    """The service of a registered module (see registry.Module): the one its domain belongs to."""
+    return {'core': 'auth', 'finance': 'finance', 'people': 'hrm', 'reporting': 'reporting'}.get(domain, 'scm')
 
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────

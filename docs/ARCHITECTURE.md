@@ -421,10 +421,10 @@ Apps are grouped by business domain:
 |---|---|---|
 | `apps/core/` | tenancy, accounts, audit, notifications, system | platform used by every domain; `tenancy` keeps each company's data apart ([§11](#11-organizations-multi-company)), `system` turns modules and features on and off ([MODULARITY.md](MODULARITY.md)) |
 | `apps/scm/` | products, warehouse, purchases, manufacturing | supply chain: buy, make, store, move |
-| `apps/commerce/` | sales, collection | selling to customers, collecting their dues |
+| `apps/commerce/` | sales, collection, portal | selling to customers, collecting their dues, customer / vendor portal |
 | `apps/finance/` | payments, treasury, expenses, accounting | money: payments and accounts (core), cash & bank, expenses, general ledger |
 | `apps/people/` | hr, payroll | employees, attendance, leave; salaries, payslips, advances |
-| `apps/channels/` | portal, reports | customer / vendor portal, reports |
+| `apps/reporting/` | reports | dashboard and reports |
 
 A domain folder is a plain Python package, not a Django app. Each app keeps its short label
 (`sales`, `purchases`, `finance` for payments, …), so table names, migrations, content types

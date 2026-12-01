@@ -3,5 +3,5 @@ from django.apps import AppConfig
 
 class PortalConfig(AppConfig):
     default_auto_field = 'django.db.models.BigAutoField'
-    name = 'apps.channels.portal'
+    name = 'apps.commerce.portal'
     verbose_name = 'Customer & Vendor Portal'

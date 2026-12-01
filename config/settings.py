@@ -60,9 +60,9 @@ INSTALLED_APPS = [
     'apps.scm.warehouse',
     'apps.commerce.sales',
     'apps.commerce.collection',
-    'apps.channels.portal',
+    'apps.commerce.portal',
     # reporting: dashboard and reports across the services
-    'apps.channels.reports',
+    'apps.reporting.reports',
     'common',
 ]
 

@@ -32,7 +32,7 @@ DOMAINS = {
     'commerce': 'Commerce',
     'finance': 'Finance',
     'people': 'People',
-    'channels': 'Channels',
+    'reporting': 'Reporting',
 }
 
 
@@ -45,7 +45,7 @@ REPORT_SECTIONS = {
     'hrm': 'HR & payroll',
 }
 DOMAIN_SECTIONS = {'scm': 'scm', 'commerce': 'sales', 'finance': 'accounting', 'people': 'hrm',
-                   'channels': 'scm', 'core': 'scm'}
+                   'reporting': 'scm', 'core': 'scm'}
 
 
 @dataclass(frozen=True)

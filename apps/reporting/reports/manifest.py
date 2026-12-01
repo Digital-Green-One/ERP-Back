@@ -1,10 +1,10 @@
 from apps.core.system.registry import Entity, Module, Report, register
 
-VIEWS = 'apps.channels.reports.views.'
+VIEWS = 'apps.reporting.reports.views.'
 PERIOD = ('date_from', 'date_to')
 
 register(
-    Module('reports', 'Reports', domain='channels',
+    Module('reports', 'Reports', domain='reporting',
            description='Dashboard and reports; each report is shown only while the module it reads from is on.'),
 
     # Reports whose views live here. Modules added later declare their own reports in their manifest.

@@ -15,8 +15,8 @@ company, and each company has its own module / feature switches and settings (se
 | **auth** | `apps/core/*` | `auth/`, `organization`, `platform/`, `notifications`, `system/` | users, roles, access groups, companies (tenancy), audit & change log, notifications, module / feature switches |
 | **finance** | `apps/finance/*` | `money-accounts`, `money-transfers`, `treasury/`, `expenses`, `accounting/`, `reports/trial-balance` … | payments, cash / bank / wallet accounts, transfers, expenses, general ledger and statements |
 | **hrm** | `apps/people/*` | `hr/`, `payroll/`, `reports/headcount` … | employees, attendance, leave, salary structures, payroll runs, advances |
-| **scm** | `apps/scm/*`, `apps/commerce/*`, `apps/channels/portal` | `products`, `purchase-orders`, `sales-orders`, `customers`, `warehouses`, `machines`, `collections`, `portal/` … | stock, purchasing, manufacturing, selling, due collection, customer / vendor portal |
-| **reporting** | `apps/channels/reports` | `reports/` | dashboard and cross-service reports (a gateway / BFF later) |
+| **scm** | `apps/scm/*`, `apps/commerce/*` (including the portal) | `products`, `purchase-orders`, `sales-orders`, `customers`, `warehouses`, `machines`, `collections`, `portal/` … | stock, purchasing, manufacturing, selling, due collection, customer / vendor portal |
+| **reporting** | `apps/reporting/*` | `reports/` | dashboard and cross-service reports (a gateway / BFF later) |
 | *ai* (separate repo) | `ERP_AI` | its own port | assistant: calls the REST API with the user's own JWT |
 
 The map lives in [`common/boundaries.py`](../common/boundaries.py); each registered module reports its service
