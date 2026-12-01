@@ -3,7 +3,7 @@
 This guide follows **one product through the whole system**, as the admin and staff would do it:
 
 > set up → buy raw material → produce on the machine (scanning) → move to the shop →
-> sell at the counter and wholesale → collect dues → close the day → reports → payroll and the ledger
+> sell at the counter and wholesale → collect dues → reports → payroll and the ledger
 
 Every step shows **who** does it, **where** (API or admin screen), and **what changes**
 (stock, cost, customer due, cash). The numbers carry through from step to step, so you can
@@ -11,7 +11,7 @@ check every result yourself.
 
 API paths start with `/api/v1`. Full request bodies are in [`api_tests/`](../api_tests/README.md).
 Module details are in the main [README](../README.md). How everything connects is in
-[ARCHITECTURE.md](ARCHITECTURE.md); collection and daily closing in [COLLECTION.md](COLLECTION.md); money in
+[ARCHITECTURE.md](ARCHITECTURE.md); due collection in [COLLECTION.md](COLLECTION.md); money in
 [MONEY_FLOW.md](MONEY_FLOW.md); people, payroll and the ledger in [HRM_FLOW.md](HRM_FLOW.md).
 
 ```mermaid
@@ -23,9 +23,8 @@ flowchart LR
     D --> F[5. Wholesale order<br/>customer portal]
     E --> G[6. Collection<br/>of dues]
     F --> G
-    G --> H[7. Daily closing]
-    H --> I[8. Reports &<br/>monthly stock]
-    I --> J[9. Payroll &<br/>ledger statements]
+    G --> H[7. Reports &<br/>monthly stock]
+    H --> I[8. Payroll &<br/>ledger statements]
 ```
 
 ---
@@ -60,7 +59,7 @@ Create one login per staff member and give each a role:
 | Shahadat | supervisor | machines, manual entries, mismatches |
 | Rafi | sales | counter sales, wholesale orders |
 | Babul | collector | collects dues in the market |
-| Jamal | accountant | payments, daily closing, reports |
+| Jamal | accountant | payments, accounting, reports |
 
 > Quick demo: `python manage.py seed_all` creates a small paper and stationery shop (owner, manager, seller, products, orders).
 
@@ -365,7 +364,7 @@ To check before selling: `GET /customers/lookup/?phone=01712345678`.
 |---|---|
 | Customer brings an item back | `POST /sales-orders/{id}/returns/`: stock back, money back by the chosen method ([CUSTOMER_RETURNS.md](CUSTOMER_RETURNS.md)) |
 | Customer goes to the ATM, keep the cart | Leave the order as a **draft**; edit it with `PATCH /sales-orders/{id}/`, then confirm |
-| Customer pays an old due at the counter | `POST /collections/` with `"source": "office"` ([COLLECTION.md](COLLECTION.md)) |
+| Customer pays an old due at the counter | `POST /collections/` ([COLLECTION.md](COLLECTION.md)) |
 | Part payment later on one order | `POST /sales-orders/{id}/make-payment/` |
 | Take 100 tk out of the drawer for delivery | Record an **expense**, or a **money transfer** to another account ([MONEY_FLOW.md](MONEY_FLOW.md) §4) |
 | Print the memo | `GET /sales-orders/{id}/invoice/` (`sold_by` is the staff member who made the order) |
@@ -373,8 +372,9 @@ To check before selling: `GET /customers/lookup/?phone=01712345678`.
 
 ### 4.6 End of the day
 
-The day is closed **per warehouse** in Step 7 by the accountant. Cash in the drawer should be: 9 + 25 + 200 = **234**
-(the opening float is not counted).
+There is no end-of-day report. The cash received at the counter should be: 9 + 25 + 200 = **234**
+(the opening float is separate). The accountant can see it in the cash book of the shop's cash account
+(`GET /treasury/cash-book/`).
 
 | After the counter sales | |
 |---|---|
@@ -438,41 +438,13 @@ Rahim Store's **customer ledger** (`GET /customers/{id}/ledger/`, also in the cu
 | Day 2 | Collection (bKash) | | 420 | 330 |
 
 > Amounts larger than the due are refused. A customer paying at the shop counter is recorded with the
-> same `POST /collections/` (source `office`), which goes into the same ledger. Details: [COLLECTION.md](COLLECTION.md).
+> same `POST /collections/`, which goes into the same ledger. Details: [COLLECTION.md](COLLECTION.md).
+
+`GET /collections/customer-dues/` lists every customer who still owes money: after day 2, Rahim Store 330.
 
 ---
 
-## Step 7 — Close the day
-
-*Jamal (accountant), at the end of each day for each shop*
-
-```json
-POST /daily-closings/close-day/
-{ "date": "<day 1>", "warehouse_id": "<SHOP>", "cash_in_drawer": "234", "total_expenses": "0" }
-```
-
-> `cash_in_drawer` = the cash **counted** at closing. Expected cash is cash received − cash refunds − expenses − bank
-> deposits for that warehouse and day (a float kept in the drawer is not part of it).
-
-**Day 1 — SHOP**
-
-| Line | Amount |
-|---|---|
-| Total sales | 1,264 (9 + 25 + 480 + 750) |
-| Cash sales (cash + mobile) | 234 |
-| Card / bank sales | 0 |
-| Due sales (sold but unpaid today) | 1,030 |
-| Collections of old dues | 0 |
-| Expected cash / in drawer / difference | 234 / 234 / **0** |
-| Total outstanding dues | 1,030 |
-
-**Day 2 — SHOP**: collections **700** (bKash, so not in the drawer), outstanding **330**.
-
-`GET /daily-closings/customer-dues/` lists every customer who still owes money: Rahim Store 330.
-
----
-
-## Step 8 — Reports (admin, manager, accountant)
+## Step 7 — Reports (admin, manager, accountant)
 
 All reports are available as API (`/reports/...`) and in **Admin › Reports** with date filters.
 
@@ -513,7 +485,7 @@ caps. The next purchase receipt closes it.
 
 ---
 
-## Step 9 — Month end: payroll and the ledger
+## Step 8 — Month end: payroll and the ledger
 
 ### 9.1 Payroll — *Nusrat (hr) prepares, Jamal (accountant) approves and pays*
 
@@ -554,13 +526,13 @@ comes from there.) Then:
 - `GET /reports/ledger-check/`: does the ledger agree with the customer dues, the stock value and every money
   account? `all_agree: true` and every `difference` 0 = yes.
 
-> The two profit figures are different on purpose. **Profit & Loss** (`/reports/profit-loss/`, Step 8) is built from
-> sales orders and the expenses in daily closings; **Income statement** is built from the journal, so it also
-> has salaries, rent paid from the bank, stock gains and losses. Use the income statement for the books.
+> The two profit figures are different on purpose. **Profit & Loss** (`/reports/profit-loss/`, Step 7) is built from
+> sales orders and the posted expenses; **Income statement** is built from the journal, so it also
+> has salaries, stock gains and losses. Use the income statement for the books.
 
 ---
 
-## Step 10 — Checking who did what (admin)
+## Step 9 — Checking who did what (admin)
 
 - **Every change** made by any employee, customer or vendor is in **Admin › Accounts › Audit logs**
   (or `GET /auth/audit-logs/`): who, when, what, from which IP. Logins and failed logins are there too.

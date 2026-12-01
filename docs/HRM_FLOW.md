@@ -1,7 +1,7 @@
 # How people, money and the ledger connect
 
 Plain guide to what happens when HR and payroll work, and how salaries reach the money accounts and the books.
-Related: [MONEY_FLOW.md](MONEY_FLOW.md) · [ARCHITECTURE.md](ARCHITECTURE.md) §8 · [END_TO_END_FLOW.md](END_TO_END_FLOW.md) Step 9 · [README](../README.md)
+Related: [MONEY_FLOW.md](MONEY_FLOW.md) · [ARCHITECTURE.md](ARCHITECTURE.md) §8 · [END_TO_END_FLOW.md](END_TO_END_FLOW.md) Step 8 · [README](../README.md)
 
 Everything below happens **inside one company**; each company has its own employees, money and books.
 

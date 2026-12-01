@@ -94,8 +94,8 @@ advance — so their returns must be refunded by cash, card, mobile or bank tran
   made it.
 - Cancelling an order that has payments is blocked ("make a return/refund instead"): returning is how
   paid goods are reversed.
-- A cash refund is a real payment out of the shop's cash account, so it lowers the expected cash in that
-  warehouse's daily closing ([COLLECTION.md](COLLECTION.md)).
+- A cash refund is a real payment out of the shop's cash account, so it lowers the cash book of that
+  money account (see [MONEY_FLOW.md](MONEY_FLOW.md)).
 - A return fires the `sales.return_created` event.
 
 ## What the customer sees

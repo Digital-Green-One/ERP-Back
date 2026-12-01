@@ -16,7 +16,7 @@ api_tests/
 ├── 04_purchases.http       ← Suppliers, Purchase Orders, Payments
 ├── 05_sales.http           ← Customers, Sales Orders, Payments, Status workflow
 ├── 06_manufacturing.http   ← Bill of Materials, Production runs, Cost summary
-├── 08_collection.http      ← Daily Collections, Daily Closing, Customer Dues
+├── 08_collection.http      ← Due Collections, Customer Dues
 ├── 09_auth_portal.http     ← Logins (employee/customer/vendor), logout, activity logs, notifications, portals
 ├── 10_inventory_purchase_sales_ops.http ← Ledger, adjustments, transfers, GRN, returns, cancel, customer ledger
 ├── 12_production_reports.http ← Costing, machine scanning, live dashboard, mismatch log, reports
@@ -161,12 +161,11 @@ Then select environment via `Ctrl+Shift+P` → **Rest Client: Switch Environment
 ### 💵 Collection  `api/v1/`
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| GET/POST | `/collections/` | Due collections (`?today=true`); `source` = `field` or `office`; oldest unpaid order first unless `sales_order_id` is given |
+| GET/POST | `/collections/` | Due collections (`?today=true`); a collection is the payments sharing one `COL-0001` number; oldest unpaid order first unless `sales_order_id` is given |
+| GET | `/collections/{COL-0001}/` | One collection by its number, with the orders it paid (`allocations`) |
 | GET | `/collections/due-orders/?customer=` | A customer's unpaid orders with products |
 | GET | `/collections/today-summary/` | Today's totals by method & collector |
-| GET | `/daily-closings/` | Daily closing records (read only) |
-| POST | `/daily-closings/close-day/` | Close one warehouse's day: expected vs counted cash |
-| GET | `/daily-closings/customer-dues/` | All customers with outstanding dues |
+| GET | `/collections/customer-dues/` | All customers with outstanding dues |
 
 ### 📊 Reports  `api/v1/reports/`
 | Method | Endpoint | Description |
@@ -234,7 +233,7 @@ Vendor login: `vendor/profile/`, `vendor/statement/`, `vendor/payments/`,
 | sales | Customers, sales orders, collections |
 | purchase | Suppliers, purchase orders, returns |
 | warehouse | Products, stock, adjustments, transfers, receiving, BOM |
-| accountant | Payments, expenses, collections, daily closing, ledger and reports; approves and pays payroll |
+| accountant | Payments, expenses, collections, ledger and reports; approves and pays payroll |
 | hr | Employees, attendance, leave, salary structures, payroll runs (prepares; cannot approve or pay) |
 | collector | Due collections, customer dues |
 | supervisor | Machines, runs, bulk production, manual entry, mismatch log |
@@ -266,7 +265,7 @@ Tokens expire — use `/auth/refresh/` to get a new access token.
 5. Create Customer → Create Sales Order → Confirm → Ship → Deliver → Payment
 6. Manufacturing:   Create BOM → Produce (batch)
 7. Counter sale:    Create Sales Order (with payment) → Confirm
-8. Collection:      Record Collection → Close Day → Check Customer Dues
+8. Collection:      Record Collection → Check Customer Dues
 9. HR & payroll:    Employee → Attendance → Leave → Salary → Payroll Run → Approve → Pay
 10. Ledger:         Trial Balance → Income Statement → Balance Sheet → Ledger Check
 ```

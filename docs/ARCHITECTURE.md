@@ -52,12 +52,12 @@ flowchart LR
 |---|---|---|
 | Back-office web app | employee (any role) | everything their role allows |
 | Shop counter | employee, role **sales** | `/sales-orders/`, `/customers/lookup/`, `/collections/` |
-| Accounts office | employee, role **accountant** | `/money-accounts/`, `/treasury/*`, `/expenses/`, `/daily-closings/`, `/accounting/*`, `/reports/trial-balance/` and the other statements, payroll approve / pay |
+| Accounts office | employee, role **accountant** | `/money-accounts/`, `/treasury/*`, `/expenses/`, `/accounting/*`, `/reports/trial-balance/` and the other statements, payroll approve / pay |
 | HR office | employee, role **hr** | `/hr/*`, `/payroll/*` (prepare payroll) |
 | Staff self-service | any employee linked to an HR record | `/hr/me/*` (check in / out, own leave), `/payroll/me/payslips/` |
 | Machine scanner | employee, role **operator**, or device key header `X-Machine-Key` | `/production-runs/scan/` |
 | Live production screen | supervisor / operator | `/production/live/` |
-| Collector's phone | employee, role **collector** | `/collections/`, `/daily-closings/customer-dues/` |
+| Collector's phone | employee, role **collector** | `/collections/`, `/collections/customer-dues/` |
 | Customer portal | **customer** account | `/portal/customer/*` |
 | Vendor portal | **vendor** account | `/portal/vendor/*` |
 | Django admin | staff user | `/admin/`, `/admin/reports/` |
@@ -150,7 +150,7 @@ An arrow means "uses". Read it bottom-up: `common` is the base, `reports` and `p
 | **purchases** | `Supplier`, `PurchaseOrder(+Item)`, `GoodsReceipt(+Item)`, `PurchaseReturn(+Item)` | products, finance |
 | **sales** | `Customer`, `SalesOrder(+Item)`, `SalesReturn(+Item)`, `CustomerLedger` | products, finance (Payment) |
 | **manufacturing** | `BillOfMaterials`, `BOMItem`, `ProductionCostComponent`, `Machine`, `ProductionBatch`, `ProductionRun`, `ProductionScan`, `ProductionMismatch` | products |
-| **collection** | `DailyCollection`, `DailyClosing` | sales (payments + ledger) |
+| **collection** | *(no tables: a collection is the Payments that share one `COL-0001` number)* | sales (payments + ledger) |
 | **hr** | `Department`, `Designation`, `Shift`, `Holiday`, `Employee`, `Attendance`, `LeaveType`, `LeaveRequest` | warehouse (where an employee works) |
 | **payroll** | `SalaryComponent`, `SalaryStructure(+Line)`, `PieceRate`, `SalaryAdvance`, `PayrollRun`, `Payslip(+Line)` | hr, finance (Payment) |
 | **portal** | *(no tables)* | sales, purchases |
@@ -228,9 +228,7 @@ erDiagram
     SALES_ORDER ||--o{ SALES_RETURN : "returned by"
     SALES_ORDER ||--o{ PAYMENT : "paid by"
     CUSTOMER ||--o{ CUSTOMER_LEDGER : "due history"
-    CUSTOMER ||--o{ DAILY_COLLECTION : pays
     WAREHOUSE ||--o{ SALES_ORDER : "sold from"
-    WAREHOUSE ||--o{ DAILY_CLOSING : "closed per day"
 
     MONEY_ACCOUNT ||--o{ PAYMENT : "money in / out"
     MONEY_ACCOUNT ||--o{ MONEY_TRANSFER : "between own accounts"
@@ -320,16 +318,16 @@ flowchart LR
     RET[Sales return / cancel] -- credit --> LED
 ```
 
-| `Payment.type` | `source` | Made by | Counted in daily closing as |
-|---|---|---|---|
-| `receive_from_customer` | `manual` | `/sales-orders/` (with `payment`), `/sales-orders/{id}/make-payment/` | cash / card sales |
-| `receive_from_customer` | `collection` | `/collections/` | **collections** |
-| `refund_to_customer` | `return` | sales return with a refund method | refunds |
-| `pay_to_supplier` | `manual` | `/purchase-orders/{id}/make-payment/` | (payables, not daily closing) |
-| `refund_from_supplier` | `return` | `/purchase-orders/{id}/receive-refund/` | (payables) |
-| `expense` | `expense` | `/expenses/` | expenses (cash ones of the shop) |
-| `salary` | `payroll` | `/payroll/runs/{id}/pay/` | (not in daily closing) |
-| `salary_advance` | `payroll` | `/payroll/advances/` | (not in daily closing) |
+| `Payment.type` | `source` | Made by |
+|---|---|---|
+| `receive_from_customer` | `manual` | `/sales-orders/` (with `payment`), `/sales-orders/{id}/make-payment/` |
+| `receive_from_customer` | `collection` | `/collections/` |
+| `refund_to_customer` | `return` | sales return with a refund method |
+| `pay_to_supplier` | `manual` | `/purchase-orders/{id}/make-payment/` |
+| `refund_from_supplier` | `return` | `/purchase-orders/{id}/receive-refund/` |
+| `expense` | `expense` | `/expenses/` |
+| `salary` | `payroll` | `/payroll/runs/{id}/pay/` |
+| `salary_advance` | `payroll` | `/payroll/advances/` |
 
 | `CustomerLedger.entry_type` | Debit / credit | Created by |
 |---|---|---|
@@ -423,7 +421,7 @@ Apps are grouped by business domain:
 |---|---|---|
 | `apps/core/` | tenancy, accounts, audit, notifications, system | platform used by every domain; `tenancy` keeps each company's data apart ([§11](#11-organizations-multi-company)), `system` turns modules and features on and off ([MODULARITY.md](MODULARITY.md)) |
 | `apps/scm/` | products, warehouse, purchases, manufacturing | supply chain: buy, make, store, move |
-| `apps/commerce/` | sales, collection | selling to customers, collecting their dues, daily closing |
+| `apps/commerce/` | sales, collection | selling to customers, collecting their dues |
 | `apps/finance/` | payments, treasury, expenses, accounting | money: payments and accounts (core), cash & bank, expenses, general ledger |
 | `apps/people/` | hr, payroll | employees, attendance, leave; salaries, payslips, advances |
 | `apps/channels/` | portal, reports | customer / vendor portal, reports |

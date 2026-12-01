@@ -13,7 +13,7 @@ auth, scm, hrm, finance, reporting. See [`docs/MODULARITY.md`](docs/MODULARITY.m
 | Service | Modules |
 |---------|---------|
 | **auth** | tenancy (companies), accounts (users, roles, access groups), audit, notifications, system (module & feature switches) |
-| **scm** | products & stock, purchases, manufacturing, warehouse, sales, due collection & daily closing, customer / vendor portal |
+| **scm** | products & stock, purchases, manufacturing, warehouse, sales, due collection, customer / vendor portal |
 | **hrm** | HR (employees, attendance, leave), payroll (salary structures, runs, advances) |
 | **finance** | payments, money accounts, cash & bank, expenses, accounting (general ledger, trial balance, P&L, balance sheet) |
 | **reporting** | dashboard and reports |

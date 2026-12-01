@@ -4,12 +4,12 @@ This explains, area by area (the same order as the app's menu), **when money mov
 and what the records show**. One worked example runs through the whole document with the same numbers.
 
 Related reading: [END_TO_END_FLOW.md](END_TO_END_FLOW.md) (the business story, step by step),
-[COLLECTION.md](COLLECTION.md) (due collection and daily closing), [ARCHITECTURE.md](ARCHITECTURE.md) §11 (companies). Everything here happens **inside one company**: each
+[COLLECTION.md](COLLECTION.md) (due collection), [ARCHITECTURE.md](ARCHITECTURE.md) §11 (companies). Everything here happens **inside one company**: each
 company has its own money accounts and payments.
 
 > This edition has **HR, payroll and an accounting module (general ledger)**. Salaries and salary advances are
 > payments like any other (section 4.3), and every money movement is also posted to the ledger automatically
-> (section 4.4). Two profit reports exist: **Profit & Loss** (from sales orders and daily-closing expenses) and
+> (section 4.4). Two profit reports exist: **Profit & Loss** (from sales orders and the posted expenses) and
 > the ledger's **Income statement** (see section 7). The people side is in [HRM_FLOW.md](HRM_FLOW.md).
 
 ---
@@ -145,32 +145,18 @@ is confirmed shows as a negative balance (an advance) until the confirm adds the
 
 ### 3.2 Checking the cash
 
-Cash is checked **once a day per warehouse** in the daily closing (section 3.4): counted cash against the cash
-the payments say should be there. If a drawer keeps a standing amount of
+There is no end-of-day report. To check a drawer, count the cash and compare it with the **cash book** of the
+shop's cash account (`treasury/cash-book/`, section 4.5): its balance is the cash the payments say should be there.
+The trial balance and the ledger check (section 4.4) look at the same money from the books. If a drawer keeps a standing amount of
 change, put it in as the cash account's **opening balance** (or transfer it from `CASH-MAIN`) so the system and the
 drawer agree.
 
-### 3.3 Collecting dues (Due collection & daily closing)
+### 3.3 Collecting dues (Due collection)
 **Collection** (`collections/`, `COL-…`): a collector or the office takes money from a customer for an old due. (Details: [COLLECTION.md](COLLECTION.md).)
 - For one order, or spread over their **oldest unpaid orders first**.
 - Not more than what they owe.
 - Each part is a **money IN** payment (source `collection`) into the account of **that order's shop**.
 - Who: roles *collector*, *accountant*, *sales*.
-
-### 3.4 Daily closing (end of day, per shop)
-`daily-closings/close-day/` (accountant). It is a **report of the day**, it does not move money:
-
-```
-cash sales      = today's sale receipts by cash or mobile
-collections     = today's collected dues
-expenses        = today's cash expenses of the shop (taken from Expenses, unless typed)
-net cash        = cash sales + collections − refunds − expenses
-expected cash   = receipts by method cash − cash refunds − expenses − bank deposits
-difference      = cash in drawer (counted) − expected cash
-```
-It also shows total sales, due sales and the shop's total outstanding. It can be run again for the same
-day (it replaces the earlier one). ⚠️ *Bank deposits* here is just a number you type; to actually move the
-money to the bank, make a **transfer** (section 4.2).
 
 ---
 
@@ -206,7 +192,7 @@ Payroll (`payroll/runs/`, `PR-…`) turns a month of attendance and salary struc
 | **Pay** (`payroll/runs/<id>/pay/`, accountant) | **OUT** `salary` (source `payroll`) | One payment per payslip, from the chosen money account, or the account of the payslip's method at the **employee's warehouse**. The payslip becomes *paid* |
 | **Salary advance** (`payroll/advances/`, accountant) | **OUT** `salary_advance` (source `payroll`) | Paid when it is created; recovered a little from each payslip until it is closed |
 
-Salaries do **not** go through Expenses any more, and they are not part of the shops' daily closings.
+Salaries do **not** go through Expenses any more, and they are not in the shops' expenses.
 
 ### 4.4 The ledger: every movement above is also a journal entry
 
@@ -228,9 +214,9 @@ Nobody types debit or credit; a manual journal is only for what the app does not
 | Every movement of one account | Cash & bank → **Cash book** (`treasury/cash-book/`) |
 | What does a customer owe? | Customers → ledger (`customer-ledger/`) |
 | What do we owe a supplier? | Suppliers → **Statement** |
-| Is the cash in a shop right? | **Daily closing** (`daily-closings/`) |
+| Is the cash in a shop right? | Count it against the **Cash book** of the shop's cash account; then **Ledger check** |
 | Profit from sales | Reports → **Profit & Loss** |
-| Profit including salaries, rent, stock losses | Accounting → **Income statement** |
+| Profit including salaries, stock losses and other journal entries | Accounting → **Income statement** |
 | Do the books agree with the records? | Accounting → **Ledger check** |
 
 ---
@@ -246,12 +232,10 @@ Nobody types debit or credit; a manual journal is only for what the app does not
 | 3 | Produce 2,000 bottles | — | — | No money |
 | 4 | Sale 4,000 to Rahim Store, made with a 3,000 cash payment, then confirmed | IN `receive_from_customer` | CASH-SHOP-01 | +3,000 · Rahim owes 1,000 |
 | 5 | Walk-in sale 1,500 by bKash (order with a 1,500 payment, confirmed) | IN `receive_from_customer` | MOBILE-MAIN | +1,500 |
-| 6 | Daily closing for SHOP-01: expected cash 3,000 (the bKash money is not cash); counted 2,950 | — | — | 50 short in the report; nothing posted |
-| 7 | Next day: collect Rahim's 1,000 in cash | IN (source `collection`) | CASH-SHOP-01 | +1,000 · Rahim owes 0 |
-| 8 | Shop pays electricity 500 cash | OUT `expense` | CASH-SHOP-01 | −500 |
-| 9 | Daily closing for SHOP-01 (day 2): expected 1,000 − 500 = 500 | — | — | Report only |
-| 10 | Deposit 3,000 from the shop drawer to the bank | Transfer `MT` | CASH-SHOP-01 → BANK-MAIN | −3,000 / +3,000 |
-| 11 | Payroll for the month: approve, then pay 20,000 of salaries by bank | OUT `salary` (one per payslip) | BANK-MAIN | −20,000 (approving moved no money) |
+| 6 | Next day: collect Rahim's 1,000 in cash | IN (source `collection`) | CASH-SHOP-01 | +1,000 · Rahim owes 0 |
+| 7 | Shop pays electricity 500 cash | OUT `expense` | CASH-SHOP-01 | −500 |
+| 8 | Deposit 3,000 from the shop drawer to the bank | Transfer `MT` | CASH-SHOP-01 → BANK-MAIN | −3,000 / +3,000 |
+| 9 | Payroll for the month: approve, then pay 20,000 of salaries by bank | OUT `salary` (one per payslip) | BANK-MAIN | −20,000 (approving moved no money) |
 
 **End:**
 
@@ -266,13 +250,13 @@ Nobody types debit or credit; a manual journal is only for what the app does not
 Still open: we owe Resin Traders **40,000**; Rahim owes **0**.
 
 The ledger has followed every line: for example step 4 posted *Receivable 4,000 / Sales 4,000*, the cost of the goods
-(*Cost of goods sold / Inventory*) and *Cash CASH-SHOP-01 3,000 / Receivable 3,000*; step 11 posted *Salaries & wages /
+(*Cost of goods sold / Inventory*) and *Cash CASH-SHOP-01 3,000 / Receivable 3,000*; step 9 posted *Salaries & wages /
 Salaries payable* when approved and *Salaries payable / BANK-MAIN* when paid. The **ledger check** shows every difference
 as 0, and the trial balance is balanced.
 
-> Step 6 is only a check: the 50 shortage is not posted anywhere, so the system still says CASH-SHOP-01 holds
-> what the payments say. If cash really went missing, record it (an expense or a manual journal) so the books follow
-> the drawer.
+> The cash book of CASH-SHOP-01 after step 5 says 3,000 (the bKash money is in MOBILE-MAIN, not in the drawer). If the
+> drawer is counted and found 50 short, nothing is posted by that: the system still says CASH-SHOP-01 holds what the
+> payments say. If cash really went missing, record it (an expense or a manual journal) so the books follow the drawer.
 
 ---
 
@@ -287,7 +271,6 @@ as 0, and the trial balance is balanced.
 | Sales | Order created with a payment, or order payment | IN | `receive_from_customer` | the order's shop, by method |
 | Sales | Return with refund | OUT | `refund_to_customer` · return | the order's shop |
 | Collection | Collect due | IN | `receive_from_customer` · collection | each order's shop |
-| Collection | Daily closing | report | — | — |
 | Finance | Expense | OUT | `expense` · expense | chosen / shop, by method |
 | Finance | Transfer | between own accounts | — (`MT`) | from → to |
 | Payroll | Approve a run | — | — | — (salaries owed) |
@@ -296,7 +279,7 @@ as 0, and the trial balance is balanced.
 | Accounting | Manual journal | — | — | ledger only |
 
 Settings that change money behaviour (Settings → Modules & features): *Due for customers added at checkout* (off),
-*Daily closing uses recorded expenses* (on), *Allow transfers below zero* (off), *Post journals automatically* (on),
+*Allow transfers below zero* (off), *Post journals automatically* (on),
 *Close the books up to a date* (off).
 
 ---
@@ -304,14 +287,15 @@ Settings that change money behaviour (Settings → Modules & features): *Due for
 ## 7. Good to know (current behaviour)
 
 - **Payments can make an account negative**: only transfers are checked.
-- **Daily closing only records**: differences and "bank deposits" are not posted; move cash to the bank with a transfer.
+- **Counting the drawer only checks**: a difference found when counting is not posted; move cash to the bank with a transfer.
 - **A cash payment lands in the shop's drawer** of the order (or expense, or employee) when the shop has one.
 - **Customers and suppliers can't pay online**: the portal only shows their payments.
 - **No supplier opening balance**: old supplier debts from before the ERP aren't entered anywhere yet.
 - **Voiding an expense removes its payment** (the change log keeps the history) and reverses its journal entry.
-- **Two profit figures.** **Profit & Loss** (`/reports/profit-loss/`) counts only the expenses in the daily closings,
-  so rent or salaries paid from the bank are not in its net profit. The ledger's **Income statement**
-  (`/reports/income-statement/`) has every posted expense, salaries included; use it for the books.
-- **Salaries** are paid through payroll (`salary` payments), not as expenses, and are not in daily closings.
+- **Two profit figures.** **Profit & Loss** (`/reports/profit-loss/`) is built from the sales orders and the posted
+  expenses in the date range, so salaries (paid through payroll, not as expenses) are not in its net profit. The ledger's
+  **Income statement** (`/reports/income-statement/`) is built from the journal: it has every posted expense, salaries
+  included; use it for the books.
+- **Salaries** are paid through payroll (`salary` payments), not as expenses.
 - **Posting is automatic but can be switched off** (`accounting.auto_posting`); records made meanwhile are posted
   later by `post_missing_journals`. With the **period lock** on, nothing can be posted on or before the lock date.
