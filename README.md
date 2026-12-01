@@ -108,7 +108,7 @@ apps/core/         auth service: tenancy, accounts, audit, notifications, system
 apps/finance/      finance service: payments, treasury, expenses, accounting
 apps/people/       hrm service: hr, payroll
 apps/scm/          scm service: products, purchases, manufacturing, warehouse
-apps/commerce/     scm service: sales, collection, portal
+apps/commerce/     scm service: sales (with due collection), portal
 apps/reporting/    reporting service: dashboard and reports
 docs/  api_tests/  documentation and example HTTP requests
 ```

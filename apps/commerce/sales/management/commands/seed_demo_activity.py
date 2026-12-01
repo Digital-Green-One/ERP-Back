@@ -10,9 +10,8 @@ from apps.scm.products.models import Product
 from apps.scm.purchases.models import PurchaseOrder, Supplier
 from apps.scm.purchases.services import PurchaseService
 from apps.scm.warehouse.models import Warehouse
-from apps.commerce.collection.services import CollectionService
 from apps.commerce.sales.models import Customer, CustomerLedger, SalesOrder
-from apps.commerce.sales.services import SalesService
+from apps.commerce.sales.services import CollectionService, SalesService
 
 # A few weeks of the demo shop (needs seed_accounts, seed_warehouses, seed_products, seed_suppliers and
 # seed_customers first). Quantities are in pieces / sheets unless a unit is given: 'pack' (ream, dozen…)

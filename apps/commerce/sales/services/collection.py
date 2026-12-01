@@ -13,10 +13,11 @@ from rest_framework import serializers
 from apps.core.accounts.models import User
 from apps.finance.payments.models import Payment
 from apps.scm.products.services import money
-from apps.commerce.sales.models import SalesOrder, Customer
-from apps.commerce.sales.services import LedgerService, SalesService
+from ..models import SalesOrder, Customer
 from common.sequences import next_named_number
 from .base import OPEN_ORDER, ZERO
+from .ledger import LedgerService
+from .order import SalesService
 
 # The collector's own reference (a bKash TrxID, a cheque number) has no column: the payment's `reference`
 # holds the slip number, so it is written as the first line of the payment's notes.

@@ -4,7 +4,7 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.commerce.sales.models import Customer
+from ..models import Customer
 from ..serializers import CollectionCreateSerializer
 from ..services import CollectionService
 
@@ -16,7 +16,7 @@ class CollectionViewSet(viewsets.GenericViewSet):
     """
     lookup_field = 'pk'
     lookup_value_regex = '[^/]+'                       # the collection number, e.g. COL-0001
-    permission_entity = 'collection.collections'
+    permission_entity = 'sales.collections'
     permission_labels = {'customer_dues': 'See customer dues'}
     role_access = {'read': ['collector', 'accountant', 'sales'], 'write': ['collector', 'accountant', 'sales']}
     action_role_access = {'customer_dues': ['collector', 'accountant', 'sales']}

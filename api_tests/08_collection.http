@@ -1,5 +1,5 @@
 # ============================================================
-#  MODULE: Due Collection  (apps.collection)
+#  MODULE: Due Collection  (part of apps.commerce.sales)
 #  Resources: collections (+ customer dues list)
 #  Base: http://127.0.0.1:8003/api/v1/
 # ============================================================

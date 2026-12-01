@@ -1,3 +1,4 @@
+from .collection import CollectionCreateSerializer
 from .customer import (
     CustomerInputSerializer, CustomerLedgerSerializer, CustomerSerializer, validate_one_customer,
 )

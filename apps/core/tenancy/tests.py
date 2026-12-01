@@ -292,7 +292,7 @@ class AvailabilityTests(TestCase):
     def test_what_needs_a_taken_away_module_goes_too(self):
         self.allow(modules={'sales': False})
         keys = {m['key'] for m in self.admin_b.get('/api/v1/system/modules/').data}
-        self.assertTrue({'sales', 'collection', 'portal'}.isdisjoint(keys))
+        self.assertTrue({'sales', 'portal'}.isdisjoint(keys))
         products = {m['key']: m for m in self.admin_b.get('/api/v1/system/modules/').data}['products']
         self.assertNotIn('sales', products['dependents'])
         self.assertEqual(self.admin_b.get('/api/v1/customers/').status_code, 403)

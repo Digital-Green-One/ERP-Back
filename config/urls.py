@@ -29,7 +29,6 @@ urlpatterns = [
     path('api/v1/', include('apps.commerce.sales.urls')),
     path('api/v1/', include('apps.scm.manufacturing.urls')),
     path('api/v1/', include('apps.scm.warehouse.urls')),
-    path('api/v1/', include('apps.commerce.collection.urls')),
     path('api/v1/portal/', include('apps.commerce.portal.urls')),
 
     # ── reporting ──

@@ -36,7 +36,7 @@ SERVICES = {
     'auth': 'Identity, companies, access, audit, notifications, module & feature switches',
     'finance': 'Payments, money accounts, cash & bank, expenses, accounting',
     'hrm': 'Employees, attendance, leave, payroll',
-    'scm': 'Products, stock, purchases, manufacturing, sales, collection, portal',
+    'scm': 'Products, stock, purchases, manufacturing, sales (with due collection), portal',
     'reporting': 'Dashboard and reports across the other services',
 }
 

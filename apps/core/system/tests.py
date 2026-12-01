@@ -102,14 +102,13 @@ class ModuleSwitchTests(TestCase):
 
     def test_required_and_dependencies_are_protected(self):
         self.assertEqual(self.switch('products', False).status_code, 400)          # core
-        res = self.switch('sales', False)                                           # collection / portal need it
+        res = self.switch('sales', False)                                           # the portal needs it
         self.assertEqual(res.status_code, 400)
-        self.assertIn('Due collection', str(res.data))
+        self.assertIn('Customer & vendor portal', str(res.data))
 
-        for key in ('collection', 'portal'):
-            self.assertEqual(self.switch(key, False).status_code, 200, key)
+        self.assertEqual(self.switch('portal', False).status_code, 200)
         self.assertEqual(self.switch('sales', False).status_code, 200)
-        self.assertEqual(self.switch('collection', True).status_code, 400)         # needs sales first
+        self.assertEqual(self.switch('portal', True).status_code, 400)             # needs sales first
 
     def test_module_changes_are_in_the_change_log(self):
         self.switch('manufacturing', False)

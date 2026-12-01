@@ -148,9 +148,8 @@ An arrow means "uses". Read it bottom-up: `common` is the base, `reports` and `p
 | **expenses** | `ExpenseCategory`, `Expense` | finance |
 | **accounting** | `Account`, `AccountMapping`, `JournalEntry`, `JournalLine` | finance; **reacts to events** of sales, stock, payments, transfers, expenses and payroll |
 | **purchases** | `Supplier`, `PurchaseOrder(+Item)`, `GoodsReceipt(+Item)`, `PurchaseReturn(+Item)` | products, finance |
-| **sales** | `Customer`, `SalesOrder(+Item)`, `SalesReturn(+Item)`, `CustomerLedger` | products, finance (Payment) |
+| **sales** | `Customer`, `SalesOrder(+Item)`, `SalesReturn(+Item)`, `CustomerLedger`; due collection (no table of its own: a collection is the Payments that share one `COL-0001` number) | products, finance (Payment) |
 | **manufacturing** | `BillOfMaterials`, `BOMItem`, `ProductionCostComponent`, `Machine`, `ProductionBatch`, `ProductionRun`, `ProductionScan`, `ProductionMismatch` | products |
-| **collection** | *(no tables: a collection is the Payments that share one `COL-0001` number)* | sales (payments + ledger) |
 | **hr** | `Department`, `Designation`, `Shift`, `Holiday`, `Employee`, `Attendance`, `LeaveType`, `LeaveRequest` | warehouse (where an employee works) |
 | **payroll** | `SalaryComponent`, `SalaryStructure(+Line)`, `PieceRate`, `SalaryAdvance`, `PayrollRun`, `Payslip(+Line)` | hr, finance (Payment) |
 | **portal** | *(no tables)* | sales, purchases |
@@ -421,7 +420,7 @@ Apps are grouped by business domain:
 |---|---|---|
 | `apps/core/` | tenancy, accounts, audit, notifications, system | platform used by every domain; `tenancy` keeps each company's data apart ([§11](#11-organizations-multi-company)), `system` turns modules and features on and off ([MODULARITY.md](MODULARITY.md)) |
 | `apps/scm/` | products, warehouse, purchases, manufacturing | supply chain: buy, make, store, move |
-| `apps/commerce/` | sales, collection, portal | selling to customers, collecting their dues, customer / vendor portal |
+| `apps/commerce/` | sales, portal | selling to customers (including collecting their dues), customer / vendor portal |
 | `apps/finance/` | payments, treasury, expenses, accounting | money: payments and accounts (core), cash & bank, expenses, general ledger |
 | `apps/people/` | hr, payroll | employees, attendance, leave; salaries, payslips, advances |
 | `apps/reporting/` | reports | dashboard and reports |

@@ -120,6 +120,7 @@ collections per collector.
 
 ## 6. Upgrading an existing database
 
-Run `python manage.py migrate` (migration `collection.0003` drops the two old collection tables; old collection payments are kept and still list as collections), then
-`python manage.py seed_access --reset`, because the permission code for customer dues changed
-(`collection.collections.customer_dues`) and the default groups must be refreshed.
+Run `python manage.py migrate` (migration `sales.0002` drops the two old collection tables; old collection payments are kept and still list as collections), then
+`python manage.py seed_access --reset`: due collection is now part of the sales module, so its permission codes
+changed (`collection.collections.*` → `sales.collections.*`) and the default groups must be refreshed.
+There is no separate "Due collection" module switch any more: collection is on while **Sales** is on.
