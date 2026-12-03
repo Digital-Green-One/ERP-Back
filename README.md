@@ -3,9 +3,9 @@
 Django REST API for a business group that buys, makes, stocks and sells goods, runs its people and payroll, and
 keeps books. One codebase, SQLite by default (PostgreSQL in production), **multi-company** (many companies of one
 group in one installation) and built as a **modular monolith** that can later be split into services:
-auth, scm, hrm, finance, reporting. See [`docs/MODULARITY.md`](docs/MODULARITY.md).
+auth, scm, hrm, finance, reporting, ai. See [`docs/MODULARITY.md`](docs/MODULARITY.md).
 
-- **Stack:** Django 5.2 LTS, Django REST Framework, SimpleJWT, django-filter, SQLite (dev) / PostgreSQL (prod)
+- **Stack:** Django 5.2 LTS, Django REST Framework, SimpleJWT, django-filter, SQLite (dev) / PostgreSQL (prod), Anthropic SDK (assistant)
 - **API base:** `/api/v1/` · **Admin:** `/admin/` · **Admin reports:** `/admin/reports/`
 - **Frontend:** `../frontend` (Next.js, port 3008) talks to this API on port 8003 in development
 - **No POS:** selling is done with sales orders (with an optional payment taken on the spot) and due collection
@@ -17,11 +17,12 @@ auth, scm, hrm, finance, reporting. See [`docs/MODULARITY.md`](docs/MODULARITY.m
 | **hrm** | HR (employees, attendance, leave), payroll (salary structures, runs, advances) |
 | **finance** | payments, money accounts, cash & bank, expenses, accounting (general ledger, trial balance, P&L, balance sheet) |
 | **reporting** | dashboard and reports |
+| **ai** | the AI assistant: ask questions about the company's data, propose changes for approval ([`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md)) |
 
 Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/END_TO_END_FLOW.md`](docs/END_TO_END_FLOW.md) ·
 [`docs/MONEY_FLOW.md`](docs/MONEY_FLOW.md) · [`docs/CUSTOMER_RETURNS.md`](docs/CUSTOMER_RETURNS.md) ·
 [`docs/COLLECTION.md`](docs/COLLECTION.md) · [`docs/HRM_FLOW.md`](docs/HRM_FLOW.md) ·
-[`docs/MODULARITY.md`](docs/MODULARITY.md) · example requests in [`api_tests/`](api_tests/README.md)
+[`docs/MODULARITY.md`](docs/MODULARITY.md) · [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md) · example requests in [`api_tests/`](api_tests/README.md)
 
 ---
 
@@ -85,6 +86,7 @@ All settings come from `.env`:
 | `JWT_ACCESS_HOURS` / `JWT_REFRESH_DAYS` | `12` / `7` | Token lifetimes |
 | `AUTH_THROTTLE_RATE` | `20/min` | Login rate limit |
 | `AUTO_CUSTOMER_ALLOW_DUE` | `False` | Let customers auto-created on a sales order buy on due before a credit limit is set |
+| `ANTHROPIC_API_KEY` | *(empty)* | The AI assistant's key. Empty = the Assistant page says it is not set up; nothing else is affected. Also `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_MAX_TOKENS`, `ASSISTANT_HISTORY_MESSAGES` |
 | `ERP_<SERVICE>_URL` | *(empty = same host)* | Where a service lives once split out (`AUTH`, `FINANCE`, `HRM`, `SCM`, `REPORTING`, `AI`) |
 
 Per-company configuration (which modules and features are on, and their settings) is not in `.env`: it lives in the

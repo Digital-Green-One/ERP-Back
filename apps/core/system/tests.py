@@ -200,10 +200,11 @@ class ServiceMapTests(TestCase):
         with override_settings(SERVICE_URLS={'hrm': 'https://hrm.example.com', 'ai': 'https://ai.example.com'}):
             data = admin.get('/api/v1/system/manifest/').data
         services = {s['key']: s for s in data['services']}
-        self.assertEqual(set(services), {'auth', 'finance', 'hrm', 'scm', 'reporting'})
+        self.assertEqual(set(services), {'auth', 'finance', 'hrm', 'scm', 'reporting', 'ai'})
         self.assertEqual(services['hrm']['url'], 'https://hrm.example.com')
         self.assertEqual(services['scm']['url'], '')                       # same host
-        self.assertEqual(data['ai_url'], 'https://ai.example.com')
+        self.assertEqual(services['ai']['url'], 'https://ai.example.com')
+        self.assertEqual(services['ai']['modules'], ['assistant'])
         self.assertTrue({'hr', 'payroll'} <= set(services['hrm']['modules']))
         self.assertTrue({'payments', 'accounting'} <= set(services['finance']['modules'])
                         or {'finance', 'accounting'} <= set(services['finance']['modules']))

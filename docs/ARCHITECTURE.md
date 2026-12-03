@@ -424,6 +424,7 @@ Apps are grouped by business domain:
 | `apps/finance/` | payments, treasury, expenses, accounting | money: payments and accounts (core), cash & bank, expenses, general ledger |
 | `apps/people/` | hr, payroll | employees, attendance, leave; salaries, payslips, advances |
 | `apps/reporting/` | reports | dashboard and reports |
+| `apps/ai/` | assistant | the AI assistant: conversations and approvals; talks to the other services only through their REST API ([AI_ASSISTANT.md](AI_ASSISTANT.md)) |
 
 A domain folder is a plain Python package, not a Django app. Each app keeps its short label
 (`sales`, `purchases`, `finance` for payments, …), so table names, migrations, content types

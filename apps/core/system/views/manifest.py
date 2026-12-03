@@ -39,7 +39,6 @@ class ManifestView(APIView):
                  'modules': [m.key for m in registry.modules().values() if m.service == key]}
                 for key, name in SERVICES.items()
             ],
-            'ai_url': settings.SERVICE_URLS.get('ai', ''),
         }
         if is_staff_user(request.user):
             states = {s.key: s for s in FeatureState.objects.all()}

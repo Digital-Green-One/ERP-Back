@@ -20,4 +20,6 @@ RUN python manage.py collectstatic --noinput || true
 EXPOSE 8003
 
 ENTRYPOINT ["./entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8003", "--workers", "3"]
+# threads: an assistant answer is streamed and holds its worker for several seconds; with plain sync workers a few open
+# chats would block the whole ERP. --timeout is for such long answers.
+CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8003", "--workers", "3", "--worker-class", "gthread", "--threads", "8", "--timeout", "120"]

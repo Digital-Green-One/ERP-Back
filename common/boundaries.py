@@ -3,14 +3,15 @@ Service boundaries of the modular monolith.
 
 One codebase, one database today; every app already belongs to exactly one **service**, and a service may
 only reach into the services below it. That keeps each one liftable into its own deployable later
-(auth, scm, hrm, finance, reporting; the AI assistant is already a separate service that only talks to
-the REST API with the caller's own token). See docs/MODULARITY.md.
+(auth, scm, hrm, finance, reporting, ai; the AI assistant is part of this project but reaches the other services
+only through their REST API, called in-process with the caller's own token). See docs/MODULARITY.md.
 
     auth      apps/core        identity, companies (tenancy), access, audit, notifications, module / feature switches
     finance   apps/finance     payments, money accounts, cash & bank, expenses, accounting (general ledger)
     hrm       apps/people      employees, attendance, leave, payroll
     scm       apps/scm, apps/commerce (including the portal)
                                products, stock, purchases, manufacturing, sales, due collection, customer / vendor portal
+    ai        apps/ai                 the assistant: depends on auth only, everything else through the REST API
     reporting apps/reporting          dashboard and reports; reads from every service (a gateway / BFF later)
 
 The only legal ways across a boundary are
@@ -29,6 +30,7 @@ SERVICE_OF_PATH = {
     'apps.scm': 'scm',
     'apps.commerce': 'scm',
     'apps.reporting': 'reporting',
+    'apps.ai': 'ai',
     'common': 'common',          # shared kernel: base models, events, tenancy context, sequences
 }
 
@@ -38,6 +40,7 @@ SERVICES = {
     'hrm': 'Employees, attendance, leave, payroll',
     'scm': 'Products, stock, purchases, manufacturing, sales (with due collection), portal',
     'reporting': 'Dashboard and reports across the other services',
+    'ai': 'AI assistant: answers and proposes changes through the other services\' REST API',
 }
 
 # who may depend on whom (a service may always use the shared kernel `common`)
@@ -47,6 +50,8 @@ ALLOWED = {
     'hrm': {'auth', 'finance'},
     'scm': {'auth', 'finance'},
     'reporting': {'auth', 'finance', 'hrm', 'scm'},
+    # the assistant imports nothing of finance / hrm / scm / reporting: it calls their REST API (apps/ai/assistant/gateway.py)
+    'ai': {'auth'},
 }
 
 
@@ -61,7 +66,7 @@ def service_of(dotted):
 
 def service_of_module(key, domain):
     """The service of a registered module (see registry.Module): the one its domain belongs to."""
-    return {'core': 'auth', 'finance': 'finance', 'people': 'hrm', 'reporting': 'reporting'}.get(domain, 'scm')
+    return {'core': 'auth', 'finance': 'finance', 'people': 'hrm', 'reporting': 'reporting', 'ai': 'ai'}.get(domain, 'scm')
 
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────

@@ -62,6 +62,8 @@ INSTALLED_APPS = [
     'apps.commerce.portal',
     # reporting: dashboard and reports across the services
     'apps.reporting.reports',
+    # ai: the assistant (talks to the other services only through their REST API)
+    'apps.ai.assistant',
     'common',
 ]
 
@@ -172,9 +174,18 @@ STORAGES = {
 }
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# ── AI assistant (apps/ai, docs/AI_ASSISTANT.md) ──
+# The key stays on the server; without it the Assistant page says it is not set up. Everything else works as usual.
+ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
+ASSISTANT_MODEL = os.getenv('ASSISTANT_MODEL', 'claude-sonnet-5-5')
+ASSISTANT_MAX_TOKENS = int(os.getenv('ASSISTANT_MAX_TOKENS', '2048'))        # per model answer
+ASSISTANT_MAX_STEPS = int(os.getenv('ASSISTANT_MAX_STEPS', '8'))             # tool rounds in one question
+ASSISTANT_HISTORY_MESSAGES = int(os.getenv('ASSISTANT_HISTORY_MESSAGES', '40'))   # messages resent to the model
+ASSISTANT_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_TIMEOUT_SECONDS', '60'))
+
 # Where each service lives, for a frontend / gateway to route by (see /api/v1/system/manifest/ → services).
 # Empty = same host as this API, which is how the single deployable runs today; set one when a service moves
-# out (docs/MODULARITY.md). 'ai' is the separate assistant service (ERP_AI).
+# out (docs/MODULARITY.md). 'ai' is the assistant (apps/ai).
 SERVICE_URLS = {name: os.getenv(f'ERP_{name.upper()}_URL', '').rstrip('/')
                 for name in ('auth', 'finance', 'hrm', 'scm', 'reporting', 'ai')}
 

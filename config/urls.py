@@ -33,4 +33,7 @@ urlpatterns = [
 
     # ── reporting ──
     path('api/v1/', include('apps.reporting.reports.urls')),
+
+    # ── ai ──
+    path('api/v1/assistant/', include('apps.ai.assistant.urls')),
 ]

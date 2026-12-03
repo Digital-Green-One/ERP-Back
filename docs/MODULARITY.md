@@ -3,7 +3,8 @@
 The ERP is a **modular monolith**: one Django project, one SQLite file (PostgreSQL in production), but every
 app belongs to exactly one **service**, services talk to each other through a few narrow seams, and a test
 stops new coupling from creeping in. The goal is that auth, SCM, HRM, finance and reporting can each be lifted
-into their own deployable later without a rewrite. The AI assistant (`ERP_AI`) is already a separate service.
+into their own deployable later without a rewrite. The AI assistant is one of these services (`ai`), living in the same
+project; it is built to depend on nothing but `auth`.
 
 Everything is **multi-tenant**: every business table has an `organization` column, the login token carries the
 company, and each company has its own module / feature switches and settings (see [Dynamic configuration](#dynamic-configuration)).
@@ -17,7 +18,7 @@ company, and each company has its own module / feature switches and settings (se
 | **hrm** | `apps/people/*` | `hr/`, `payroll/`, `reports/headcount` … | employees, attendance, leave, salary structures, payroll runs, advances |
 | **scm** | `apps/scm/*`, `apps/commerce/*` (including the portal) | `products`, `purchase-orders`, `sales-orders`, `customers`, `warehouses`, `machines`, `collections`, `portal/` … | stock, purchasing, manufacturing, selling, due collection, customer / vendor portal |
 | **reporting** | `apps/reporting/*` | `reports/` | dashboard and cross-service reports (a gateway / BFF later) |
-| *ai* (separate repo) | `ERP_AI` | its own port | assistant: calls the REST API with the user's own JWT |
+| **ai** | `apps/ai/*` | `assistant/` | the assistant: conversations, the pending changes awaiting approval; it reaches every other service only through their REST API, called with the user's own token. See [AI_ASSISTANT.md](AI_ASSISTANT.md) |
 
 The map lives in [`common/boundaries.py`](../common/boundaries.py); each registered module reports its service
 (`Module.service`), and `/api/v1/system/manifest/` lists `services` with their modules and URLs.
@@ -35,7 +36,7 @@ The map lives in [`common/boundaries.py`](../common/boundaries.py); each registe
 ```
 
 `ALLOWED` in `common/boundaries.py`: auth → nothing · finance → auth · hrm → auth, finance · scm → auth, finance ·
-reporting → all. A module's `depends=` in its manifest is checked against the same rule when the app starts.
+reporting → all · **ai → auth only** (it imports no finance / hrm / scm code: it calls their API). A module's `depends=` in its manifest is checked against the same rule when the app starts.
 
 ## The three seams (the only legal ways across a boundary)
 
