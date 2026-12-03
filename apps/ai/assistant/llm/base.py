@@ -14,8 +14,8 @@ class LLM(Protocol):
     """One conversation with a model.
 
     `stream` yields ('text', piece) while the model writes, then exactly one ('final', {...}): the finished assistant turn
-    as plain content blocks, `[{'type': 'text', 'text': ...}, {'type': 'tool_use', 'id', 'name', 'input'}]`, and the
-    `stop_reason`. Tools are given as `{'name', 'description', 'input_schema'}` and `messages` use the same block format
+    as plain content blocks, `[{'type': 'text', 'text': ...}, {'type': 'tool_use', 'id', 'name', 'input'}]`, the
+    `stop_reason`, and optionally `usage` = {'input_tokens', 'output_tokens', 'cached_tokens'} for the usage report. Tools are given as `{'name', 'description', 'input_schema'}` and `messages` use the same block format
     (a `tool_result` block answers a `tool_use`), so a provider that speaks another format converts at its edge.
     """
 

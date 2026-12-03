@@ -8,6 +8,19 @@ register(
             description='The assistant can prepare a purchase order or an expense for the user to approve. '
                         'Off = it only answers questions.'),
 
+    Feature('assistant.mcp', 'MCP access', default=False,
+            description='Lets an MCP client (Claude Desktop, Claude Code …) read ERP data with the signed-in user\'s own '
+                        'access token, read-only. Off by default.'),
+    Feature('assistant.knowledge', 'Company documents', default=False,
+            description='The assistant can search the documents an administrator uploads (policies, procedures, price '
+                        'rules) when answering "how do we …" questions. Off by default.'),
+    Feature('assistant.limits', 'Assistant usage limits',
+            config={'per_minute': 10, 'per_day': 300},
+            description='How many questions one person may ask the assistant per minute and per day (0 = no limit). '
+                        'Protects the AI bill and the server from a runaway script or a stuck button.'),
+
     # permission entities: what access is granted on (actions come from the API routes)
     Entity('assistant.chat', 'AI assistant'),
+    Entity('assistant.usage', 'Assistant usage report'),
+    Entity('assistant.knowledge', 'Assistant documents'),
 )

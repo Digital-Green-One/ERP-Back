@@ -179,10 +179,18 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 ASSISTANT_PROVIDER = os.getenv('ASSISTANT_PROVIDER', 'anthropic')                 # see apps/ai/assistant/llm/
 ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
 ASSISTANT_MODEL = os.getenv('ASSISTANT_MODEL', 'claude-sonnet-5-5')
+ASSISTANT_LANGCHAIN_MODEL = os.getenv('ASSISTANT_LANGCHAIN_MODEL', '')                 # for ASSISTANT_PROVIDER=langchain
 ASSISTANT_MAX_TOKENS = int(os.getenv('ASSISTANT_MAX_TOKENS', '2048'))        # per model answer
 ASSISTANT_MAX_STEPS = int(os.getenv('ASSISTANT_MAX_STEPS', '8'))             # tool rounds in one question
 ASSISTANT_HISTORY_MESSAGES = int(os.getenv('ASSISTANT_HISTORY_MESSAGES', '40'))   # messages resent to the model
 ASSISTANT_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_TIMEOUT_SECONDS', '60'))
+# Analysis sandbox (apps/ai/assistant/sandbox): SQL / Python over data the user may see, run in bubblewrap.
+ASSISTANT_SANDBOX = os.getenv('ASSISTANT_SANDBOX', 'auto')                       # auto | bwrap | off
+ASSISTANT_SANDBOX_PYTHON = os.getenv('ASSISTANT_SANDBOX_PYTHON', '/usr/bin/python3')   # the system Python (standard library)
+ASSISTANT_SANDBOX_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_SANDBOX_TIMEOUT_SECONDS', '10'))
+ASSISTANT_SANDBOX_MEMORY_MB = int(os.getenv('ASSISTANT_SANDBOX_MEMORY_MB', '512'))
+ASSISTANT_ANALYSIS_MAX_ROWS = int(os.getenv('ASSISTANT_ANALYSIS_MAX_ROWS', '5000'))     # rows loaded per source
+ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS = int(os.getenv('ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS', '100'))   # per company
 
 # Where each service lives, for a frontend / gateway to route by (see /api/v1/system/manifest/ → services).
 # Empty = same host as this API, which is how the single deployable runs today; set one when a service moves

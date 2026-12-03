@@ -41,13 +41,17 @@ with a key you set on the server.
 | `views.py`, `urls.py`, `serializers.py` | the API: status, chat and resume (server-sent events), the caller's own conversations |
 | `agent.py` | only the loop: question → model → tools → answer, pausing when a change needs approval |
 | `session.py` | who, which company, which tools this user is offered, the system prompt: built **once per request** |
-| `llm/` | the model behind one interface; one file per provider (`anthropic_provider.py`) |
-| `tools/` | what the assistant can ask of the ERP: `engine.py` (how a tool is declared, offered and run) and one table per area (`inventory`, `sales`, `due_collection`, `purchasing`, `money`, `accounting`, `people`, `payroll`, `reports`) |
+| `llm/` | the model behind one interface; one file per provider (`anthropic_provider.py`, optional `langchain_provider.py`) |
+| `tools/` | what the assistant can ask of the ERP: `engine.py` (how a tool is declared, offered and run) and one table per area (`inventory`, `sales`, `due_collection`, `purchasing`, `money`, `accounting`, `people`, `payroll`, `reports`, `analysis`, `knowledge`) |
+| `sandbox/` | where model-written SQL / Python runs: bubblewrap, never the server's own process |
+| `guardrails.py`, `observability.py` | the rate limit; the metadata-only trace of every turn (and optional OpenTelemetry spans) |
+| `mcp.py` | the tools as an MCP server (read-only) |
+| `knowledge.py` | optional company documents: chunking and BM25 search |
 | `gateway.py` | the only way out: the ERP's own REST API, called as the user (`InProcessGateway`) |
 | `approvals.py` | approving or rejecting a proposed change (runs the stored arguments) |
 | `store.py` | the only code that reads or writes conversations and pending changes |
 | `history.py`, `prompt.py`, `context.py` | message blocks (what is resent, what the screen shows), the prompt text, the session context |
-| `models.py`, `manifest.py` | `Conversation`, `Message`, `PendingAction`; the module, feature and permission entity |
+| `models.py`, `manifest.py` | `Conversation`, `Message`, `PendingAction`, `TurnTrace`, `KnowledgeDocument`, `KnowledgeChunk`; the module, features and permission entities |
 
 The tool tables stay inside this app on purpose (not in the other apps' manifests): that keeps the `ai` service dependent on
 `auth` only, and they move with it if it is ever split out.
@@ -68,7 +72,8 @@ API caches.
 
 **A model provider**: a class with `configured()`, `from_settings()` and `stream()` (see `llm/base.py`; the content-block
 format is the contract, so a provider for another API converts at its edge), added to `PROVIDERS` in `llm/__init__.py`
-(or `register_provider(name, cls)`), then `ASSISTANT_PROVIDER=<name>`. Nothing else knows which one runs.
+(or `register_provider(name, cls)`), then `ASSISTANT_PROVIDER=<name>`. Nothing else knows which one runs. Or use
+**LangChain** and get most vendors for free: see [LangChain](#langchain-optional).
 
 ## Setting it up
 
@@ -89,6 +94,98 @@ Without a key the Assistant page says "not set up" and everything else works as 
 | Access (roles / groups) | `assistant.chat.view` / `create` / `delete`; every staff member has them through *Everyone* by default |
 | Platform admin | can take the module away from a company |
 
+## Switches at a glance
+
+| Feature (Settings › Features) | Default | What it does |
+|---|---|---|
+| Assistant may propose changes | on | the two change tools (purchase order, expense), each waiting for approval |
+| Assistant usage limits | 10 per minute, 300 per day per person | questions allowed (0 = unlimited) |
+| MCP access | **off** | lets an MCP client read ERP data with the user's own token |
+| Company documents | **off** | search documents an administrator uploads |
+
+Server settings (`.env`): `ANTHROPIC_API_KEY`, `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX`,
+`ASSISTANT_SANDBOX_TIMEOUT_SECONDS`, `ASSISTANT_SANDBOX_MEMORY_MB`, `ASSISTANT_ANALYSIS_MAX_ROWS`, `ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS`.
+
+## Analysis: SQL and Python over your data, in a sandbox
+
+For "how many…", "total by customer", "top 10…" over more rows than a list tool shows, the assistant uses `analyze_data`:
+it names the list tools to load (one per table) and writes one SQL `SELECT` (SQLite dialect) or a Python snippet.
+
+- **The data comes through the API, not from the database.** Each source is a list tool the user is offered, fetched page by
+  page (up to `ASSISTANT_ANALYSIS_MAX_ROWS` per source) as the user: their permissions, their company, module switches.
+  It is loaded into an in-memory SQLite inside the sandbox and the query runs there. So it works the same on SQLite and
+  PostgreSQL, a seller cannot load payroll, and nothing can reach another company's rows.
+- **Why not SQL on the live database?** Raw SQL skips the company filter and every permission: a seller could read payroll or
+  another company's rows. If you ever need it, it must be done with PostgreSQL row-level security and a read-only role,
+  which is a separate decision; this design does not need it.
+- **What the SQL may do:** read and use built-in functions. `ATTACH`, `PRAGMA`, `CREATE`, `INSERT`, `UPDATE`, `DELETE`, extensions
+  are refused (an SQLite authorizer inside the sandbox), and a time limit stops runaway queries. Amounts sent as `"150.00"` are
+  numbers; ids, codes and phone numbers stay text; nested lists are JSON text.
+- **Python mode** has the standard library only (the system Python): no pandas.
+
+### The sandbox (bubblewrap)
+
+Model-written code runs only in [bubblewrap](https://github.com/containers/bubblewrap): no daemon, no image, a few milliseconds.
+
+| Rule | |
+|---|---|
+| Files | only the system Python runtime, read-only; the project, `.env`, the database, `/home`, `/var` do not exist inside |
+| Environment | empty: `ANTHROPIC_API_KEY` and `DJANGO_SECRET_KEY` are not inherited |
+| Network | none |
+| Limits | memory (`ASSISTANT_SANDBOX_MEMORY_MB`), CPU time, file size; a wall-clock timeout kills the whole process group; output is cut |
+| Fallback | **none**: it is probed once at start; if bubblewrap is missing or the kernel does not allow it, the analysis tool is not offered and `/assistant/status/` says `sandbox: null` |
+
+Install it with `apt install bubblewrap` (Debian / Ubuntu). It needs unprivileged user namespaces: normal Linux servers have them;
+inside Docker they are usually blocked (run the container with a seccomp profile that allows them, or run the app on the host).
+There is no Docker-in-Docker backend. Fork bombs are bounded by the timeout, not prevented: it is a strong sandbox, not a VM.
+
+## Guardrails
+
+- **Rate limit** per person (the *usage limits* feature), checked **before** any model is called; approving a change is not a new question.
+- **Tool results are data.** What the ERP returns is wrapped in `<erp_data>` and the prompt says nothing inside is an instruction
+  (a customer name or note could try "ignore your rules").
+- **Hard caps:** question length, steps per question, rows shown to the model, analysis rows and time, document size and count.
+- **Analysis and search are read-only;** only the two change tools exist, and they wait for approval.
+
+## Observability
+
+Every question, approval decision and MCP tool call writes one `TurnTrace`: who, how long, model calls, tokens (input, output,
+cached), each tool with its duration and whether it failed, how it ended. **Never message text**, because conversations can hold
+payroll answers. `GET /assistant/usage/?days=30` (managers and admins) shows totals, by person, by day and the busiest tools.
+One structured log line per turn goes to the `erp.assistant` logger.
+
+OpenTelemetry is optional: the code emits spans for the turn, each model call and each tool call (attributes only). Install
+`opentelemetry-sdk` and an exporter (`requirements-optional.txt`) and set the standard `OTEL_*` variables; without them the calls do nothing.
+
+## MCP (optional)
+
+`POST /api/v1/assistant/mcp/` speaks MCP (JSON-RPC: `initialize`, `tools/list`, `tools/call`, `ping`) so Claude Desktop, Claude Code or
+any MCP client can read ERP data. Switch the **MCP access** feature on first. It uses the same login and rules as the chat (staff only,
+the module switch, the user's permissions, only the tools the user is offered), with two differences on purpose: **read tools only**
+(an MCP client runs a tool at once, so there is no approval step; changes and the sandbox stay chat-only) and tool results are marked as data.
+Each tool call appears in the usage report.
+
+The client sends `Authorization: Bearer <access token>`. Access tokens last 12 hours (`JWT_ACCESS_HOURS`), so for now the client's
+token has to be refreshed by hand; a long-lived personal token is a sensible next step if you use this daily.
+
+## Company documents (optional)
+
+Switch on **Company documents**, then managers and admins upload policies and procedures (`POST /assistant/knowledge/` with
+`{title, text}`; the same title replaces; `GET` lists, `DELETE /{id}/` removes). The assistant then gets `search_knowledge` and
+names the document it used. Search is plain BM25 over chunks, in Python: no extra packages, the same on any database, Bangla
+and English; it is meant for a company's policy folder (thousands of chunks). Embeddings could replace the ranking later.
+
+## LangChain (optional)
+
+`ASSISTANT_PROVIDER=langchain` and `ASSISTANT_LANGCHAIN_MODEL=openai:gpt-4o-mini` (or `google_genai:…`, `ollama:…`) use any LangChain chat
+model as the assistant's model; install `langchain` and the vendor's package from `requirements-optional.txt`. LangChain is the **model layer**
+only: the loop, approvals, tools, storage and guardrails stay ours. The conversion code is tested with a fake LangChain model; a real vendor
+model has not been run here.
+
+**LangGraph is not used, on purpose.** Its checkpointer and `interrupt` would duplicate what `PendingAction` and the conversation store already
+do inside our tenant and permission rules, and the loop is about 100 lines. If you later want several specialist agents, a graph can be added
+around the same tools and store without changing them.
+
 ## What it can do
 
 Read: products and stock, sales orders, customers and their statements, **dues and due collections**, purchase orders
@@ -102,14 +199,17 @@ pay, void, edit or delete anything, and it does not record collections (they cre
 stay screen actions. Whatever it does appears in the ERP as the signed-in user, and the approved or rejected action is
 kept in `PendingAction`.
 
-Not included (they were in the separate prototype): running Python in a sandbox, searching uploaded company documents,
-an MCP server and multi-agent routing. Each would be added as its own piece when needed.
+Also: SQL / Python analysis over everything the user may list (sandboxed), search in company documents, and an MCP server (all above).
+Not included: multi-agent routing and a LangGraph engine (see above), live-database SQL (see above), semantic (embedding) search.
 
 ## API
 
 | Route | |
 |---|---|
-| `GET /assistant/status/` | is a key set, may it propose changes |
+| `GET /assistant/status/` | is a key set, may it propose changes, which sandbox works (`bwrap` or null) |
+| `GET /assistant/usage/?days=30` | cost and activity of the company's assistant (managers, admins) |
+| `POST /assistant/mcp/` | MCP (JSON-RPC), read-only, when the feature is on |
+| `GET/POST /assistant/knowledge/`, `DELETE …/{id}/` | company documents (managers, admins) |
 | `POST /assistant/chat/` `{message, conversation_id?}` | streams `tool` · `token` · `approval` · `done` · `error` events (`thread_id` = the conversation id) |
 | `POST /assistant/chat/resume/` `{conversation_id, approved}` | the user's decision on the proposed change; streams the rest |
 | `GET /assistant/conversations/`, `GET …/{id}/`, `DELETE …/{id}/` | the caller's own conversations; opening one returns its messages and any change waiting |

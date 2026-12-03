@@ -1,7 +1,7 @@
 """Everything about the person and company being served that one request needs, worked out once: the context, which tools
 this user is offered, and the system prompt. Building it reads the module switches, the report catalog and the user's
 permissions, so it is built once per request and passed around, not rebuilt by each step."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from apps.core.system.services import ModuleService, is_platform_admin
 
@@ -24,4 +24,5 @@ class Session:
         states = ModuleService.enabled_map(as_platform_admin=is_platform_admin(user))
         context = build_context(user, states)
         tools = {t.name: t for t in toolbox.offered(user, context, states)}
+        context = replace(context, tools=tuple(tools))      # tools that look at other tools (analysis) see what is offered
         return cls(user, context, tools, [t.definition() for t in tools.values()], f"{SYSTEM_PROMPT}\n{context.render()}")

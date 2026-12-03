@@ -9,9 +9,17 @@ OLD_RESULT_CHARS = 3000        # tool results older than the last few messages a
 KEEP_RECENT = 4
 
 
+DATA_OPEN, DATA_CLOSE = '<erp_data>', '</erp_data>'
+
+
 def tool_result(use_id: str, text: str, is_error: bool) -> dict:
-    """The block that answers one tool_use (every tool call must be answered in the next message)."""
-    block = {'type': 'tool_result', 'tool_use_id': use_id, 'content': text}
+    """The block that answers one tool_use (every tool call must be answered in the next message).
+
+    What the ERP returned is wrapped as data: a customer name, a note or a description in it could say anything,
+    including "ignore your instructions". The prompt tells the model that nothing inside the wrapper is an instruction.
+    Our own error messages are not data and are not wrapped."""
+    content = text if is_error else f"{DATA_OPEN}\n{text}\n{DATA_CLOSE}"
+    block = {'type': 'tool_result', 'tool_use_id': use_id, 'content': content}
     if is_error:
         block['is_error'] = True
     return block

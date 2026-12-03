@@ -1,0 +1,13 @@
+# Optional extras of the AI assistant. Nothing here is needed to run the ERP or the assistant with the default provider.
+# pip install -r requirements-optional.txt
+
+# ASSISTANT_PROVIDER=langchain: any LangChain chat model as the assistant's model (set ASSISTANT_LANGCHAIN_MODEL=<provider>:<model>)
+langchain>=0.3
+# ...and the package of the vendor you choose, for example:
+# langchain-openai          # openai:gpt-4o-mini
+# langchain-google-genai    # google_genai:gemini-2.0-flash
+# langchain-ollama          # ollama:llama3.1   (a model on your own server)
+
+# send the assistant's traces (OpenTelemetry spans) somewhere: configure with the standard OTEL_* environment variables
+opentelemetry-sdk>=1.27
+opentelemetry-exporter-otlp>=1.27

@@ -2,6 +2,7 @@
 The language model behind one small interface, so the vendor is a setting and not a rewrite.
 
     ASSISTANT_PROVIDER=anthropic          (the default; each provider reads its own key from the settings)
+    ASSISTANT_PROVIDER=langchain          (optional: any LangChain chat model, ASSISTANT_LANGCHAIN_MODEL=openai:gpt-4o-mini)
 
 To add a provider: write a class with `configured()`, `from_settings()` and `stream()` (see base.py; the content-block
 format is the contract, a provider for another API converts at its edge), put it in PROVIDERS (or call
@@ -14,10 +15,12 @@ from django.conf import settings
 
 from .anthropic_provider import AnthropicLLM
 from .base import LLM, LLMError, LLMNotConfigured, LLMProvider
+from .langchain_provider import LangChainLLM
 
 __all__ = ['LLM', 'LLMError', 'LLMNotConfigured', 'LLMProvider', 'PROVIDERS', 'register_provider', 'configured', 'get_llm']
 
-PROVIDERS: dict[str, type[LLMProvider]] = {AnthropicLLM.name: AnthropicLLM}
+# `langchain` is optional: it is only used (and its packages only imported) when it is chosen
+PROVIDERS: dict[str, type[LLMProvider]] = {AnthropicLLM.name: AnthropicLLM, LangChainLLM.name: LangChainLLM}
 
 
 def register_provider(name: str, provider: type[LLMProvider]) -> None:

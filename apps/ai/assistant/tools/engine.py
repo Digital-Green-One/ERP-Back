@@ -206,6 +206,14 @@ def trim(data: Any) -> Any:
     return data
 
 
+def _prepare(tool: Tool, clean: dict) -> tuple[str, dict]:
+    """(path, payload) of a plain tool call: ids go into the path, the rest into the query string or the body."""
+    path = tool.path.format(**{k: v for k, v in clean.items() if '{' + k + '}' in tool.path})
+    by_key = {p.name: p.key for p in tool.all_params()}
+    payload = {by_key[k]: v for k, v in clean.items() if '{' + k + '}' not in tool.path}
+    return path, payload
+
+
 def execute(tool: Tool, args: dict, gateway, ctx: SessionContext) -> tuple[str, bool]:
     """Runs a tool. Returns (text for the model, is_error). Failures are text the model can explain, never exceptions."""
     try:
@@ -213,9 +221,7 @@ def execute(tool: Tool, args: dict, gateway, ctx: SessionContext) -> tuple[str, 
         if tool.run:
             data = tool.run(gateway, clean, ctx)
         else:
-            path = tool.path.format(**{k: v for k, v in clean.items() if '{' + k + '}' in tool.path})
-            by_key = {p.name: p.key for p in tool.all_params()}
-            payload = {by_key[k]: v for k, v in clean.items() if '{' + k + '}' not in tool.path}
+            path, payload = _prepare(tool, clean)
             if tool.method == 'GET':
                 data = gateway.get(path, {**dict(tool.fixed), **payload})
             else:
@@ -223,3 +229,38 @@ def execute(tool: Tool, args: dict, gateway, ctx: SessionContext) -> tuple[str, 
         return json.dumps(trim(data), default=str, ensure_ascii=False), False
     except (ValueError, GatewayError) as exc:
         return json.dumps({'error': str(exc)}, ensure_ascii=False), True
+
+
+def rows_of(data: Any) -> list | None:
+    """The list of records in a tool's answer (a bare list, or the `results` / `rows` / `customers` of a wrapper)."""
+    if isinstance(data, list):
+        return data
+    if isinstance(data, dict):
+        for key in ('results', 'rows', 'customers'):
+            if isinstance(data.get(key), list):
+                return data[key]
+    return None
+
+
+def fetch_rows(tool: Tool, clean: dict, gateway, ctx: SessionContext, cap: int) -> tuple[list, bool]:
+    """ALL the records of a list tool (up to `cap`), page by page, through the API as the user: so only what the user may
+    see, in their company. Returns (rows, more_exist). Used to load data into the analysis sandbox."""
+    if tool.run:
+        rows = rows_of(tool.run(gateway, clean, ctx))
+        if rows is None:
+            raise ValueError(f"{tool.name} does not return a list of records.")
+        return rows[:cap], len(rows) > cap
+    path, payload = _prepare(tool, clean)
+    params = {**dict(tool.fixed), **payload}
+    rows, page, more = [], 1, False
+    while True:
+        data = gateway.get(path, {**params, **({'page': page, 'page_size': 100} if tool.paged else {})})
+        chunk = rows_of(data)
+        if chunk is None:
+            raise ValueError(f"{tool.name} returns one record, not a list: use a list tool as the source.")
+        rows.extend(chunk)
+        more = bool(isinstance(data, dict) and data.get('next'))
+        if not tool.paged or not more or len(rows) >= cap:
+            break
+        page += 1
+    return rows[:cap], more or len(rows) > cap

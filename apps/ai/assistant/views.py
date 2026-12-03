@@ -1,8 +1,13 @@
 import json
+from collections import Counter
+from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.db.models import Avg, Count, Q, Sum
+from django.db.models.functions import TruncDate
 from django.http import Http404, StreamingHttpResponse
+from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework import viewsets, status
@@ -12,12 +17,15 @@ from common.permissions import ANY_EMPLOYEE
 from common.tenancy import current_organization_id, use_organization
 
 from . import llm as llm_module
+from . import knowledge, mcp, sandbox
 from .agent import Assistant
 from .history import ui_messages
 from .gateway import InProcessGateway
-from .models import Conversation
+from .models import Conversation, KnowledgeDocument, TurnTrace
+from .observability import Trace
+from .session import Session
 from .store import ConversationStore
-from .serializers import ChatSerializer, ResumeSerializer
+from .serializers import ChatSerializer, DocumentSerializer, ResumeSerializer
 
 # every staff member may use the assistant by default (an admin can narrow it under Access); it can only ever do
 # what the signed-in user may do, because every tool is a call of the ERP API with their token
@@ -39,7 +47,7 @@ class StatusView(APIView):
 
     def get(self, request):
         return Response({'configured': llm_module.configured(), 'model': settings.ASSISTANT_MODEL,
-                         'changes_allowed': feature_enabled('assistant.allow_changes')})
+                         'changes_allowed': feature_enabled('assistant.allow_changes'), 'sandbox': sandbox.name()})
 
 
 class ConversationViewSet(viewsets.ViewSet):
@@ -119,3 +127,98 @@ class ResumeView(APIView):
         conversation = _own(request, data.validated_data['conversation_id'])
         approved = data.validated_data['approved']
         return _sse(request, lambda assistant: assistant.decide(conversation, approved))
+
+
+class UsageView(APIView):
+    """What the assistant cost and how it went in this company (metadata only, never message text): admins and managers."""
+    permission_entity = 'assistant.usage'
+    role_access = {'read': ['manager']}
+
+    def get(self, request):
+        try:
+            days = min(max(int(request.query_params.get('days', 30)), 1), 365)
+        except ValueError:
+            days = 30
+        rows = TurnTrace.objects.filter(created_at__gte=timezone.now() - timedelta(days=days))
+        sums = dict(turns=Count('id'), input_tokens=Sum('input_tokens'), output_tokens=Sum('output_tokens'),
+                    cached_tokens=Sum('cached_tokens'), errors=Count('id', filter=Q(status=TurnTrace.ERROR)),
+                    avg_ms=Avg('latency_ms'))
+        tools = Counter()
+        failed = Counter()
+        for used in rows.values_list('tools', flat=True)[:5000]:
+            for t in used or []:
+                tools[t['name']] += 1
+                failed[t['name']] += bool(t.get('error'))
+        return Response({
+            'days': days,
+            'totals': rows.aggregate(**sums),
+            'by_user': list(rows.values('user_id', 'user__email').annotate(**sums).order_by('-turns')[:20]),
+            'by_day': list(rows.annotate(day=TruncDate('created_at')).values('day').annotate(**sums).order_by('day')),
+            'tools': [{'name': n, 'calls': c, 'errors': failed[n]} for n, c in tools.most_common(15)],
+        })
+
+
+class McpView(APIView):
+    """The tools as an MCP server (JSON-RPC over POST), read-only, with the caller's own token. Off until the company
+    switches the feature on. Needs the same access as the chat."""
+    permission_entity = 'assistant.chat'
+    permission_actions = {'POST': 'create'}
+    role_access = ACCESS
+    http_method_names = ['post', 'options']
+
+    def post(self, request):
+        if not feature_enabled('assistant.mcp'):
+            return Response({'error': 'MCP access is switched off for this company.'}, status=status.HTTP_403_FORBIDDEN)
+        body = request.data
+        session = Session.build(request.user)
+        token = request.META.get('HTTP_AUTHORIZATION', '').split(' ', 1)[-1]
+        gateway = InProcessGateway(token, request.get_host(), request.is_secure())
+
+        def respond(message):
+            # a tool call is a turn for the usage report; list / ping / initialize are not
+            is_call = isinstance(message, dict) and message.get('method') == 'tools/call'
+            trace = Trace(request.user, None, TurnTrace.MCP, 'mcp') if is_call else None
+            result = mcp.handle(message, session, gateway, on_tool=trace.tool if trace else None)
+            if trace:
+                trace.status = TurnTrace.ERROR if any(t['error'] for t in trace.tools) else TurnTrace.OK
+                trace.finish()
+            return result
+
+        if isinstance(body, list):                    # a batch
+            replies = [r for r in (respond(m) for m in body) if r is not None]
+            return Response(replies) if replies else Response(status=status.HTTP_202_ACCEPTED)
+        reply = respond(body)
+        return Response(reply) if reply is not None else Response(status=status.HTTP_202_ACCEPTED)
+
+
+class KnowledgeViewSet(viewsets.ViewSet):
+    """The company's documents the assistant may search: administrators and managers add, list and remove them."""
+    permission_entity = 'assistant.knowledge'
+    role_access = {'read': ['manager'], 'write': ['manager']}
+
+    @staticmethod
+    def _row(document):
+        return {'id': document.id, 'title': document.title, 'characters': len(document.text),
+                'chunks': document.chunks.count(), 'updated_at': document.updated_at}
+
+    def list(self, request):
+        return Response([self._row(d) for d in KnowledgeDocument.objects.order_by('title')])
+
+    def create(self, request):
+        data = DocumentSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        if not feature_enabled('assistant.knowledge'):
+            return Response({'error': 'Company documents are switched off: turn on the feature first.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        try:
+            document = knowledge.add_document(data.validated_data['title'], data.validated_data['text'], request.user)
+        except ValueError as exc:
+            return Response({'error': str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(self._row(document), status=status.HTTP_201_CREATED)
+
+    def destroy(self, request, pk=None):
+        try:
+            KnowledgeDocument.objects.get(pk=pk).delete()
+        except (KnowledgeDocument.DoesNotExist, ValidationError, ValueError) as exc:
+            raise Http404 from exc
+        return Response(status=status.HTTP_204_NO_CONTENT)

@@ -14,6 +14,8 @@ from apps.core.system import registry
 from apps.core.system.services import FeatureService, ModuleService, is_platform_admin, report_catalog
 from common.tenancy import current_organization
 
+from .models import KnowledgeDocument
+
 # modules that are not part of "what the company does": never listed to the model
 HIDDEN_DOMAINS = ('core', 'ai')
 
@@ -31,6 +33,8 @@ class SessionContext:
     modules_off: tuple[str, ...] = ()
     reports: tuple[dict, ...] = field(default=())    # [{slug, title, path, filters, group_by}] this user may open
     allow_changes: bool = True                        # feature assistant.allow_changes of the company
+    tools: tuple[str, ...] = ()                       # names of the tools offered to this user (set by session.py)
+    has_knowledge: bool = False                       # the documents feature is on and there are documents to search
 
     @property
     def report_slugs(self) -> frozenset[str]:
@@ -64,6 +68,9 @@ class SessionContext:
             lines.append('- This user may not open any report.')
         if not self.allow_changes:
             lines.append('- Changes are switched off for this company: you can only answer questions.')
+        if self.has_knowledge:
+            lines.append('- Company documents (policies, procedures) are available: use search_knowledge for "how do we ..." '
+                         'questions, and name the document you used.')
         lines.append('- Reply in the language the user writes in (Bangla or English). Keep names, codes and numbers '
                      'exactly as the ERP returns them.')
         return '\n'.join(lines)
@@ -94,6 +101,7 @@ def build_context(user, states: dict | None = None) -> SessionContext:
         'reports': tuple({k: r.get(k) for k in ('slug', 'title', 'path', 'filters', 'group_by')}
                          for r in report_catalog(user, states)),
         'allow_changes': FeatureService.is_enabled('assistant.allow_changes'),
+        'has_knowledge': FeatureService.is_enabled('assistant.knowledge') and KnowledgeDocument.objects.exists(),
     }
     if org:
         values.update(currency=org.currency, currency_symbol=org.currency_symbol, timezone=org.timezone)

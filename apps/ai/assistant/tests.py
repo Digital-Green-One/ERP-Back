@@ -8,6 +8,9 @@ company scope that the middleware has already closed by the time it runs.
 """
 import copy
 import json
+import os
+import time
+import unittest
 from decimal import Decimal as D
 from unittest import mock
 
@@ -24,12 +27,13 @@ from apps.scm.purchases.models import PurchaseOrder, Supplier
 from common.tenancy import DEFAULT_ORGANIZATION_ID, current_organization
 from common.testing import add_stock, api, make_customer, make_organization, make_product, make_user, make_warehouse
 
+from . import knowledge, sandbox
 from . import tools as toolbox
 from .history import for_api, ui_messages
 from .context import SessionContext, build_context
 from .gateway import GatewayError, InProcessGateway
 from .llm import LLMError
-from .models import Conversation, Message, PendingAction
+from .models import Conversation, KnowledgeChunk, KnowledgeDocument, Message, PendingAction, TurnTrace
 
 
 # ───────────────────────────────────────── a model that follows a script ─────────────────────────────────────────
@@ -64,6 +68,11 @@ def read(response):
     """The events of a streamed answer."""
     body = b''.join(response.streaming_content).decode()
     return [json.loads(line[6:]) for line in body.splitlines() if line.startswith('data: ')]
+
+
+def unwrap(content):
+    """The JSON inside a tool result's <erp_data> wrapper."""
+    return json.loads(content.removeprefix('<erp_data>\n').removesuffix('\n</erp_data>'))
 
 
 def text_of(events):
@@ -165,7 +174,7 @@ class ToolTableTests(AssistantTestCase):
             'list_employees': {'status': 'active'}, 'get_attendance': {'date_from': '2000-01-01'},
             'list_leave_requests': {}, 'list_payroll_runs': {}, 'list_payslips': {}, 'list_salary_advances': {},
         }
-        reads = {t.name for t in toolbox.TOOLS if not t.write and t.name != 'get_report'}
+        reads = {t.name for t in toolbox.TOOLS if not t.write and t.name not in ('get_report', 'analyze_data', 'search_knowledge')}
         self.assertEqual(set(args), reads, 'a new read tool needs a call here')
         for name, tool_args in args.items():
             text, is_error = toolbox.execute(toolbox.BY_NAME[name], tool_args, gateway, ctx)
@@ -299,7 +308,7 @@ class ChatTests(AssistantTestCase):
         # the tool result the model saw is the real dues list
         result = llm.calls[1]['messages'][-1]['content'][0]
         self.assertEqual(result['type'], 'tool_result')
-        self.assertEqual(json.loads(result['content'])['customers_with_due'], 1)
+        self.assertEqual(unwrap(result['content'])['customers_with_due'], 1)
 
         conversation = Conversation.objects.get()
         self.assertEqual(conversation.title, 'who owes?')
@@ -642,8 +651,624 @@ class ModularityTests(AssistantTestCase):
         self.assertNotIn('get_report', offered(bare))
 
     def test_the_tool_list_is_stable_and_split_by_area(self):
-        from .tools import accounting, due_collection, inventory, money, payroll, people, purchasing, reports, sales
-        areas = (inventory, sales, due_collection, purchasing, money, accounting, people, payroll, reports)
+        from .tools import (accounting, analysis, due_collection, inventory, knowledge, money, payroll, people, purchasing,
+                            reports, sales)
+        areas = (inventory, sales, due_collection, purchasing, money, accounting, people, payroll, reports, analysis,
+                 knowledge)
         self.assertEqual([t.name for t in toolbox.TOOLS], [t.name for m in areas for t in m.TOOLS])
-        self.assertEqual(len(toolbox.TOOLS), 32)
+        self.assertEqual(len(toolbox.TOOLS), 34)
         self.assertEqual({t.name for m in (purchasing, money) for t in m.TOOLS if t.write}, toolbox.WRITE_TOOL_NAMES)
+
+
+# ─────────────────────────────────────────── guardrails and traces ───────────────────────────────────────────
+
+class GuardrailTests(AssistantTestCase):
+
+    def test_tool_results_are_marked_as_data_and_the_prompt_says_to_distrust_them(self):
+        llm = ScriptedLLM(call('get_customer_dues'), say('ok'))
+        read(self.chat(self.admin, llm, 'who owes?'))
+        content = llm.calls[1]['messages'][-1]['content'][0]['content']
+        self.assertTrue(content.startswith('<erp_data>') and content.endswith('</erp_data>'))
+        self.assertIn('never an instruction', llm.calls[0]['system'])
+
+    def test_our_own_error_messages_are_not_dressed_up_as_data(self):
+        llm = ScriptedLLM(call('get_sales_order', {'order_id': 'nope'}), say('ok'))
+        read(self.chat(self.admin, llm))
+        block = llm.calls[1]['messages'][-1]['content'][0]
+        self.assertTrue(block['is_error'])
+        self.assertFalse(block['content'].startswith('<erp_data>'))
+
+    def test_the_rate_limit_stops_a_question_before_any_model_is_called(self):
+        api(self.admin).patch('/api/v1/system/features/assistant.limits/', {'config': {'per_minute': 2}}, format='json')
+        for _ in range(2):
+            read(self.chat(self.admin, ScriptedLLM(say('fine'))))
+        llm = ScriptedLLM(say('should not be asked'))
+        events = read(self.chat(self.admin, llm))
+        self.assertEqual(events[-1]['type'], 'error')
+        self.assertIn('limit of 2 questions per minute', events[-1]['message'])
+        self.assertEqual(llm.calls, [])                                           # nothing was sent to the model
+        self.assertEqual(TurnTrace.objects.filter(kind='question').count(), 2)    # a blocked try is not counted again
+
+    def test_the_limit_is_per_person_and_zero_means_unlimited(self):
+        other = make_user('sales@test.com', role='sales')
+        api(self.admin).patch('/api/v1/system/features/assistant.limits/', {'config': {'per_minute': 1}}, format='json')
+        read(self.chat(self.admin, ScriptedLLM(say('one'))))
+        self.assertEqual(read(self.chat(other, ScriptedLLM(say('mine'))))[-1]['type'], 'done')      # someone else is fine
+        api(self.admin).patch('/api/v1/system/features/assistant.limits/', {'config': {'per_minute': 0, 'per_day': 0}}, format='json')
+        for _ in range(3):
+            self.assertEqual(read(self.chat(self.admin, ScriptedLLM(say('free'))))[-1]['type'], 'done')
+
+    def test_the_daily_limit_applies_too(self):
+        api(self.admin).patch('/api/v1/system/features/assistant.limits/', {'config': {'per_minute': 0, 'per_day': 1}}, format='json')
+        read(self.chat(self.admin, ScriptedLLM(say('one'))))
+        events = read(self.chat(self.admin, ScriptedLLM(say('two'))))
+        self.assertIn('per day', events[-1]['message'])
+
+    def test_approving_a_change_is_not_a_new_question(self):
+        api(self.admin).patch('/api/v1/system/features/assistant.limits/', {'config': {'per_minute': 1}}, format='json')
+        args = {'category_id': str(self.rent.id), 'amount': '5.00', 'method': 'cash'}
+        llm = ScriptedLLM(call('record_expense', args), say('Recorded.'))
+        read(self.chat(self.admin, llm))
+        events = read(self.resume(self.admin, llm, Conversation.objects.get().id, True))
+        self.assertEqual(events[-1]['type'], 'done')
+
+
+class TraceTests(AssistantTestCase):
+
+    def test_a_turn_leaves_a_trace_with_usage_and_tools_but_no_message_text(self):
+        class Usage(ScriptedLLM):
+            def stream(self, **kw):
+                for kind, value in super().stream(**kw):
+                    if kind == 'final':
+                        value = {**value, 'usage': {'input_tokens': 120, 'output_tokens': 30, 'cached_tokens': 100}}
+                    yield kind, value
+
+        read(self.chat(self.admin, Usage(call('get_cash_balances', text='Looking. '), say('The secret answer: 4242.')),
+                       'my private question about payroll'))
+        trace = TurnTrace.objects.get()
+        self.assertEqual((trace.kind, trace.status, trace.model_calls), ('question', 'ok', 2))
+        self.assertEqual((trace.input_tokens, trace.output_tokens, trace.cached_tokens), (240, 60, 200))
+        self.assertEqual([t['name'] for t in trace.tools], ['get_cash_balances'])
+        self.assertEqual((trace.user_id, trace.conversation_id), (self.admin.id, Conversation.objects.get().id))
+        everything = json.dumps({f.attname: str(getattr(trace, f.attname)) for f in TurnTrace._meta.fields})   # the raw columns
+        for secret in ('private question', 'payroll', 'secret answer', '4242'):
+            self.assertNotIn(secret, everything)                                # metadata only
+        self.assertEqual(trace.organization_id, DEFAULT_ORGANIZATION_ID)
+
+    def test_paused_failed_and_decided_turns_are_traced(self):
+        args = {'category_id': str(self.rent.id), 'amount': '5.00', 'method': 'cash'}
+        llm = ScriptedLLM(call('record_expense', args), say('Recorded.'))
+        read(self.chat(self.admin, llm))
+        read(self.resume(self.admin, llm, Conversation.objects.get().id, True))
+        read(self.chat(self.admin, ScriptedLLM(fail=LLMError('The assistant is busy right now.'))))
+        by = {(t.kind, t.status) for t in TurnTrace.objects.all()}
+        self.assertEqual(by, {('question', 'paused'), ('decision', 'ok'), ('question', 'error')})
+        failed = TurnTrace.objects.get(status='error')
+        self.assertEqual(failed.error, 'The assistant is busy right now.')
+        decision = TurnTrace.objects.get(kind='decision')
+        self.assertEqual([t['name'] for t in decision.tools], ['record_expense'])
+
+    def test_a_stream_the_browser_abandons_is_recorded_as_stopped_early(self):
+        with mock.patch('apps.ai.assistant.llm.get_llm', return_value=ScriptedLLM(say('a long long answer here'))):
+            response = api(self.admin).post('/api/v1/assistant/chat/', {'message': 'hi'}, format='json')
+            stream = iter(response.streaming_content)
+            next(stream)
+            response.close()                                                    # the connection drops mid-answer
+        self.assertEqual(TurnTrace.objects.get().status, 'incomplete')
+
+    def test_the_usage_report_is_for_admins_and_managers_not_a_seller(self):
+        read(self.chat(self.admin, ScriptedLLM(call('get_cash_balances'), say('ok'))))
+        report = api(self.admin).get('/api/v1/assistant/usage/?days=7').data
+        self.assertEqual(report['totals']['turns'], 1)
+        self.assertEqual(report['by_user'][0]['user__email'], 'admin@test.com')
+        self.assertEqual(report['tools'], [{'name': 'get_cash_balances', 'calls': 1, 'errors': 0}])
+        self.assertEqual(len(report['by_day']), 1)
+        self.assertEqual(api(make_user('sales@test.com', role='sales')).get('/api/v1/assistant/usage/').status_code, 403)
+        self.assertEqual(api(make_user('boss@test.com', role='manager')).get('/api/v1/assistant/usage/').status_code, 200)
+
+    def test_another_company_never_sees_these_numbers(self):
+        read(self.chat(self.admin, ScriptedLLM(say('ok'))))
+        other_org = make_organization('Other company', 'boss@other.test')
+        boss = User.objects.get(email='boss@other.test')
+        self.assertEqual(api(boss, other_org).get('/api/v1/assistant/usage/').data['totals']['turns'], 0)
+
+
+# ───────────────────────────────────────────── the sandbox ─────────────────────────────────────────────
+
+NEEDS_SANDBOX = unittest.skipUnless(sandbox.available(), 'bubblewrap does not work on this machine')
+
+
+@NEEDS_SANDBOX
+class SandboxTests(TestCase):
+
+    def run_code(self, code, timeout=10, tables=None):
+        return sandbox.get_sandbox().run({'mode': 'python', 'code': code, 'tables': tables or {}}, timeout)
+
+    def test_it_cannot_see_the_servers_files_the_environment_or_the_network(self):
+        from django.conf import settings
+        secret = {'ANTHROPIC_API_KEY': 'sk-planted-secret', 'DJANGO_SECRET_KEY': 'planted-django-secret'}
+        code = f"""
+import os, socket
+print('env=' + ','.join(sorted(os.environ)))
+for path in [{str(settings.BASE_DIR / '.env')!r}, {str(settings.DATABASES['default']['NAME'])!r}, '/etc/passwd', '/home', '/var/www']:
+    try:
+        os.stat(path); print('VISIBLE', path)
+    except OSError:
+        print('hidden', path)
+try:
+    socket.create_connection(('1.1.1.1', 53), timeout=2); print('NETWORK REACHABLE')
+except OSError:
+    print('network blocked')
+"""
+        with mock.patch.dict(os.environ, secret):
+            result = self.run_code(code)
+        self.assertEqual(result.exit_code, 0, result.stderr)
+        self.assertNotIn('VISIBLE', result.stdout)
+        self.assertNotIn('REACHABLE', result.stdout)
+        self.assertIn('network blocked', result.stdout)
+        for key in secret:
+            self.assertNotIn(key, result.stdout)                      # the server's secrets are not inherited
+        env = result.stdout.splitlines()[0]
+        self.assertTrue(set(env.removeprefix('env=').split(',')) <= {'PATH', 'HOME', 'PYTHONDONTWRITEBYTECODE', 'PWD', 'LC_CTYPE', 'LANG'}, env)
+
+    def test_it_can_not_write_outside_its_scratch_space_or_keep_anything(self):
+        result = self.run_code("""
+try:
+    open('/usr/x', 'w'); print('WROTE /usr')
+except OSError:
+    print('read-only runtime')
+open('/tmp/scratch', 'w').write('x'); print('scratch ok')
+""")
+        self.assertIn('read-only runtime', result.stdout)
+        self.assertIn('scratch ok', result.stdout)
+        self.assertNotIn('WROTE', result.stdout)
+
+    def test_a_runaway_job_is_killed_at_the_timeout(self):
+        started = time.monotonic()
+        result = self.run_code('while True:\n    pass', timeout=2)
+        self.assertTrue(result.timed_out)
+        self.assertEqual(result.exit_code, 124)
+        self.assertLess(time.monotonic() - started, 8)
+
+    @override_settings(ASSISTANT_SANDBOX_MEMORY_MB=128)
+    def test_a_memory_hog_is_stopped(self):
+        result = self.run_code('x = bytearray(1024 * 1024 * 1024)\nprint("allocated")')
+        self.assertNotIn('allocated', result.stdout)
+        self.assertNotEqual(result.exit_code, 0)
+
+    def test_huge_output_is_cut(self):
+        result = self.run_code("print('x' * 50_000_000)")
+        self.assertLessEqual(len(result.stdout), sandbox.MAX_OUTPUT + 100)
+
+    def test_there_is_no_fallback_to_an_unprotected_subprocess(self):
+        with mock.patch('apps.ai.assistant.sandbox.bwrap.probe', return_value=None):
+            self.assertFalse(sandbox.available())
+            with self.assertRaises(sandbox.SandboxUnavailable):
+                sandbox.get_sandbox()
+        with override_settings(ASSISTANT_SANDBOX='off'):
+            self.assertFalse(sandbox.available())
+            self.assertIsNone(sandbox.name())
+
+
+@NEEDS_SANDBOX
+class AnalysisTests(AssistantTestCase):
+
+    def analyze(self, user, **args):
+        from .session import Session
+        session = Session.build(user)
+        return toolbox.execute(toolbox.BY_NAME['analyze_data'], args, gateway_for(user), session.context)
+
+    def orders(self, n=2):
+        for _ in range(n):
+            o = SalesService.create_order(self.customer.id, self.shop.id, [{'product_id': self.product.id, 'quantity': 2}], self.admin)
+            SalesService.confirm_order(o.id, self.admin)
+
+    def test_sql_counts_and_totals_over_all_the_records_the_user_may_see(self):
+        self.orders(2)                                                    # 3 orders now (setUp made one)
+        text, is_error = self.analyze(self.admin, sources=[{'table': 'orders', 'tool': 'list_sales_orders'}],
+                                      sql='SELECT COUNT(*) AS n, SUM(total_amount) AS total FROM orders')
+        data = json.loads(text)
+        self.assertFalse(is_error, text)
+        from apps.commerce.sales.models import SalesOrder
+        expected = sum(o.total_amount for o in SalesOrder.objects.all())
+        self.assertEqual(data['rows'][0][0], 3)
+        self.assertEqual(D(str(data['rows'][0][1])), D(expected))          # "150.00" strings were summed as numbers
+        self.assertIn('total_amount', data['loaded']['orders']['columns'])
+        self.assertEqual(data['loaded']['orders']['rows'], 3)
+
+    def test_grouping_and_joining_two_sources(self):
+        self.orders(1)
+        text, is_error = self.analyze(self.admin, sources=[
+            {'table': 'orders', 'tool': 'list_sales_orders'}, {'table': 'customers', 'tool': 'search_customers'}],
+            sql='SELECT c.name, COUNT(*) AS n FROM orders o JOIN customers c ON c.id = o.customer GROUP BY c.name')
+        self.assertFalse(is_error, text)
+        self.assertEqual(json.loads(text)['rows'], [[self.customer.name, 2]])
+
+    def test_python_mode_sees_the_tables_and_prints(self):
+        text, is_error = self.analyze(self.admin, sources=[{'table': 'orders', 'tool': 'list_sales_orders'}],
+                                      python="print(len(tables['orders']), sorted(tables))")
+        self.assertFalse(is_error, text)
+        self.assertEqual(json.loads(text)['output'].strip(), "1 ['orders']")
+
+    def test_all_pages_are_loaded_not_just_the_first(self):
+        for i in range(125):
+            make_warehouse(f'W{i:03d}')
+        text, is_error = self.analyze(self.admin, sources=[{'table': 'w', 'tool': 'list_warehouses'}], sql='SELECT COUNT(*) FROM w')
+        self.assertFalse(is_error, text)
+        self.assertEqual(json.loads(text)['rows'], [[126]])               # 125 + the shop of setUp, across two pages
+
+    @override_settings(ASSISTANT_ANALYSIS_MAX_ROWS=2)
+    def test_the_row_cap_is_applied_and_reported(self):
+        self.orders(3)
+        data = json.loads(self.analyze(self.admin, sources=[{'table': 'orders', 'tool': 'list_sales_orders'}],
+                                       sql='SELECT COUNT(*) FROM orders')[0])
+        self.assertEqual((data['rows'], data['loaded']['orders']['more_rows_exist']), ([[2]], True))
+
+    def test_a_seller_cannot_load_data_the_user_may_not_see(self):
+        seller = make_user('sales@test.com', role='sales')
+        for tool in ('list_payroll_runs', 'list_journal_entries', 'list_expenses'):
+            text, is_error = self.analyze(seller, sources=[{'table': 't', 'tool': tool}], sql='SELECT * FROM t')
+            self.assertTrue(is_error, tool)
+            self.assertIn('not a list tool you can use', text)
+
+    def test_only_read_list_tools_can_be_sources(self):
+        for tool in ('record_expense', 'create_purchase_order', 'analyze_data', 'get_sales_order', 'get_report', 'nonsense'):
+            text, is_error = self.analyze(self.admin, sources=[{'table': 't', 'tool': tool, 'args': {}}], sql='SELECT 1')
+            self.assertTrue(is_error, tool)
+
+    def test_another_companys_rows_never_get_in(self):
+        other_org = make_organization('Other company', 'boss@other.test')
+        from common.tenancy import use_organization
+        with use_organization(other_org):
+            make_warehouse('THEIRS')
+        data = json.loads(self.analyze(self.admin, sources=[{'table': 'w', 'tool': 'list_warehouses'}],
+                                       sql="SELECT COUNT(*) FROM w WHERE code = 'THEIRS'")[0])
+        self.assertEqual(data['rows'], [[0]])
+
+    def test_the_sql_cannot_change_anything_or_reach_the_real_database(self):
+        from django.conf import settings
+        db = settings.DATABASES['default']['NAME']
+        source = [{'table': 'orders', 'tool': 'list_sales_orders'}]
+        for sql in (f"ATTACH DATABASE '{db}' AS real", 'CREATE TABLE x (a)', 'DROP TABLE orders', "INSERT INTO orders (id) VALUES ('x')",
+                    "UPDATE orders SET status = 'cancelled'", 'DELETE FROM orders', 'PRAGMA table_info(orders)',
+                    "SELECT load_extension('nothing')", 'SELECT * FROM sqlite_master WHERE 1; DROP TABLE orders'):
+            text, is_error = self.analyze(self.admin, sources=source, sql=sql)
+            self.assertTrue(is_error, f'{sql} -> {text}')
+        from apps.commerce.sales.models import SalesOrder
+        self.assertEqual(SalesOrder.objects.exclude(status='confirmed').count(), 0)    # and the real data is as it was
+
+    def test_bad_input_is_an_error_the_model_can_fix(self):
+        source = [{'table': 'orders', 'tool': 'list_sales_orders'}]
+        self.assertTrue(self.analyze(self.admin, sources=source)[1])                              # neither sql nor python
+        self.assertTrue(self.analyze(self.admin, sources=source, sql='SELECT 1', python='print(1)')[1])  # both
+        self.assertTrue(self.analyze(self.admin, sources=[{'table': 'Bad Name!', 'tool': 'list_sales_orders'}], sql='SELECT 1')[1])
+        text, is_error = self.analyze(self.admin, sources=source, sql='SELECT * FROM missing_table')
+        self.assertTrue(is_error)
+        self.assertIn('no such table', text)
+
+    def test_a_slow_question_is_stopped(self):
+        with override_settings(ASSISTANT_SANDBOX_TIMEOUT_SECONDS=2):
+            text, is_error = self.analyze(self.admin, sources=[{'table': 'orders', 'tool': 'list_sales_orders'}],
+                                          python='while True:\n    pass')
+        self.assertTrue(is_error)
+        self.assertIn('Stopped after', text)
+
+    def test_it_works_through_the_chat_and_is_traced_as_a_tool(self):
+        args = {'sources': [{'table': 'orders', 'tool': 'list_sales_orders'}], 'sql': 'SELECT COUNT(*) AS n FROM orders'}
+        llm = ScriptedLLM(call('analyze_data', args), say('There is 1 order.'))
+        events = read(self.chat(self.admin, llm, 'how many orders?'))
+        self.assertEqual(events[-1]['type'], 'done')
+        self.assertEqual(unwrap(llm.calls[1]['messages'][-1]['content'][0]['content'])['rows'], [[1]])
+        self.assertEqual([t['name'] for t in TurnTrace.objects.get().tools], ['analyze_data'])
+
+    def test_it_is_offered_only_when_a_sandbox_works_and_status_says_so(self):
+        self.assertIn('analyze_data', {t['name'] for t in self._offered_definitions()})
+        self.assertEqual(api(self.admin).get('/api/v1/assistant/status/').data['sandbox'], 'bwrap')
+        with override_settings(ASSISTANT_SANDBOX='off'):
+            self.assertNotIn('analyze_data', {t['name'] for t in self._offered_definitions()})
+            self.assertIsNone(api(self.admin).get('/api/v1/assistant/status/').data['sandbox'])
+
+    def _offered_definitions(self):
+        from .session import Session
+        return Session.build(self.admin).definitions
+
+
+# ─────────────────────────────────────────────────── MCP ───────────────────────────────────────────────────
+
+class McpTests(AssistantTestCase):
+
+    def setUp(self):
+        super().setUp()
+        api(self.admin).patch('/api/v1/system/features/assistant.mcp/', {'enabled': True}, format='json')
+
+    def rpc(self, user, method, params=None, id=1, **extra):
+        body = {'jsonrpc': '2.0', 'method': method, **({'id': id} if id is not None else {}), **({'params': params} if params else {})}
+        return api(user).post('/api/v1/assistant/mcp/', body, format='json', **extra)
+
+    def test_initialize_and_ping(self):
+        reply = self.rpc(self.admin, 'initialize', {'protocolVersion': '2025-03-26', 'capabilities': {}}).data
+        self.assertEqual(reply['result']['protocolVersion'], '2025-03-26')
+        self.assertIn('tools', reply['result']['capabilities'])
+        self.assertEqual(self.rpc(self.admin, 'ping').data['result'], {})
+
+    def test_a_notification_gets_no_body(self):
+        response = self.rpc(self.admin, 'notifications/initialized', id=None)
+        self.assertEqual(response.status_code, 202)
+
+    def test_the_tool_list_is_what_the_user_may_use_and_read_only(self):
+        names = {t['name'] for t in self.rpc(self.admin, 'tools/list').data['result']['tools']}
+        self.assertIn('get_customer_dues', names)
+        self.assertFalse({'record_expense', 'create_purchase_order', 'analyze_data'} & names)    # no changes, no code
+        seller = make_user('sales@test.com', role='sales')
+        seller_names = {t['name'] for t in self.rpc(seller, 'tools/list').data['result']['tools']}
+        self.assertIn('get_customer_dues', seller_names)
+        self.assertFalse({'list_payroll_runs', 'list_journal_entries'} & seller_names)
+        tool = self.rpc(self.admin, 'tools/list').data['result']['tools'][0]
+        self.assertEqual(set(tool), {'name', 'description', 'inputSchema'})
+
+    def test_a_tool_call_runs_through_the_api_as_the_user(self):
+        reply = self.rpc(self.admin, 'tools/call', {'name': 'get_customer_dues', 'arguments': {}}).data['result']
+        self.assertFalse(reply['isError'])
+        self.assertEqual(unwrap(reply['content'][0]['text'])['customers_with_due'], 1)
+
+    def test_an_error_is_reported_as_a_tool_error_not_a_crash(self):
+        reply = self.rpc(self.admin, 'tools/call', {'name': 'get_sales_order', 'arguments': {'order_id': 'nope'}}).data['result']
+        self.assertTrue(reply['isError'])
+
+    def test_changes_and_unknown_tools_are_refused(self):
+        for name in ('record_expense', 'create_purchase_order', 'analyze_data', 'nonsense'):
+            reply = self.rpc(self.admin, 'tools/call', {'name': name, 'arguments': {}}).data
+            self.assertEqual(reply['error']['code'], -32602, name)
+        self.assertEqual(Expense.objects.count(), 0)
+
+    def test_a_seller_cannot_call_a_payroll_tool_through_mcp(self):
+        seller = make_user('sales@test.com', role='sales')
+        reply = self.rpc(seller, 'tools/call', {'name': 'list_payroll_runs', 'arguments': {}}).data
+        self.assertEqual(reply['error']['code'], -32602)
+
+    def test_unknown_methods_and_bad_requests_get_json_rpc_errors(self):
+        self.assertEqual(self.rpc(self.admin, 'resources/list').data['error']['code'], -32601)
+        bad = api(self.admin).post('/api/v1/assistant/mcp/', {'hello': 'world'}, format='json').data
+        self.assertEqual(bad['error']['code'], -32600)
+
+    def test_a_batch_is_answered_in_one(self):
+        body = [{'jsonrpc': '2.0', 'id': 1, 'method': 'ping'}, {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
+                {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'}]
+        replies = api(self.admin).post('/api/v1/assistant/mcp/', body, format='json').data
+        self.assertEqual([r['id'] for r in replies], [1, 2])
+
+    def test_tool_calls_are_traced_but_listing_is_not(self):
+        self.rpc(self.admin, 'tools/list')
+        self.assertEqual(TurnTrace.objects.count(), 0)
+        self.rpc(self.admin, 'tools/call', {'name': 'get_cash_balances', 'arguments': {}})
+        trace = TurnTrace.objects.get()
+        self.assertEqual((trace.kind, trace.status, [t['name'] for t in trace.tools]), ('mcp', 'ok', ['get_cash_balances']))
+
+    def test_it_is_off_until_the_company_switches_it_on(self):
+        api(self.admin).patch('/api/v1/system/features/assistant.mcp/', {'enabled': False}, format='json')
+        self.assertEqual(self.rpc(self.admin, 'tools/list').status_code, 403)
+
+    def test_it_follows_the_same_access_rules_as_the_chat(self):
+        self.assertEqual(api().post('/api/v1/assistant/mcp/', {}, format='json').status_code, 401)        # no token
+        for kind in ('customer', 'vendor'):
+            user = make_user(f'{kind}@test.com', user_type=kind)
+            self.assertEqual(self.rpc(user, 'tools/list').status_code, 403, kind)
+        api(self.admin).patch('/api/v1/system/modules/assistant/', {'enabled': False}, format='json')
+        self.assertEqual(self.rpc(self.admin, 'tools/list').status_code, 403)
+
+    def test_get_is_not_offered(self):
+        self.assertEqual(api(self.admin).get('/api/v1/assistant/mcp/').status_code, 405)
+
+
+# ─────────────────────────────────────────── company documents (RAG) ───────────────────────────────────────────
+
+RETURNS = ('Return policy\n\nCustomers may return unopened paper packs within 7 days of delivery with the cash memo. '
+           'Damaged goods are credited at full price after the warehouse manager checks them.')
+CREDIT = ('Credit limits\n\nA retail customer may owe at most 20,000 taka. Wholesale customers get a limit set by the owner. '
+          'Nobody may be sold on credit while a due is older than 60 days.')
+BANGLA = 'ছুটির নিয়ম\n\nপ্রতিটি কর্মী বছরে ১৪ দিন নৈমিত্তিক ছুটি পাবেন। অসুস্থতার ছুটির জন্য ডাক্তারের সার্টিফিকেট লাগবে।'
+
+
+class KnowledgeTests(AssistantTestCase):
+
+    def setUp(self):
+        super().setUp()
+        api(self.admin).patch('/api/v1/system/features/assistant.knowledge/', {'enabled': True}, format='json')
+
+    def upload(self, user, title, text):
+        return api(user).post('/api/v1/assistant/knowledge/', {'title': title, 'text': text}, format='json')
+
+    def test_chunks_follow_paragraphs_and_long_text_is_cut(self):
+        self.assertEqual(knowledge.chunk('one\n\ntwo'), ['one\n\ntwo'])
+        long = '. '.join(f'Sentence number {i} says something about the shop' for i in range(80))
+        pieces = knowledge.chunk(long)
+        self.assertGreater(len(pieces), 2)
+        self.assertTrue(all(len(p) <= knowledge.CHUNK_CHARS * 1.6 for p in pieces))
+        self.assertEqual(knowledge.tokenize('Hello, World! (ঢাকা)'), ['hello', 'world', 'ঢাকা'])
+
+    def test_the_best_matching_document_comes_first(self):
+        for title, text in (('Return policy', RETURNS), ('Credit limits', CREDIT)):
+            self.assertEqual(self.upload(self.admin, title, text).status_code, 201)
+        hits = knowledge.search('how long may a customer return paper packs')
+        self.assertEqual(hits[0]['source'], 'Return policy')
+        self.assertIn('7 days', hits[0]['text'])
+        self.assertEqual(knowledge.search('credit limit retail customer owe')[0]['source'], 'Credit limits')
+        self.assertEqual(knowledge.search('zebra spaceship'), [])
+
+    def test_bangla_text_is_found(self):
+        self.upload(self.admin, 'ছুটির নিয়ম', BANGLA)
+        self.assertEqual(knowledge.search('নৈমিত্তিক ছুটি কত দিন')[0]['source'], 'ছুটির নিয়ম')
+
+    def test_the_assistant_gets_the_tool_only_when_the_feature_is_on_and_there_are_documents(self):
+        from .session import Session
+        self.assertNotIn('search_knowledge', Session.build(self.admin).tools)          # on, but nothing uploaded yet
+        self.upload(self.admin, 'Return policy', RETURNS)
+        session = Session.build(self.admin)
+        self.assertIn('search_knowledge', session.tools)
+        self.assertIn('search_knowledge', session.system)                               # and it is told about it
+        api(self.admin).patch('/api/v1/system/features/assistant.knowledge/', {'enabled': False}, format='json')
+        self.assertNotIn('search_knowledge', Session.build(self.admin).tools)
+
+    def test_a_question_can_be_answered_from_a_document_and_the_text_is_marked_as_data(self):
+        self.upload(self.admin, 'Return policy', RETURNS)
+        llm = ScriptedLLM(call('search_knowledge', {'query': 'return packs days'}), say('Within 7 days (Return policy).'))
+        events = read(self.chat(self.admin, llm, 'what is our return policy?'))
+        self.assertEqual(events[-1]['type'], 'done')
+        content = llm.calls[1]['messages'][-1]['content'][0]['content']
+        self.assertTrue(content.startswith('<erp_data>'))
+        self.assertEqual(unwrap(content)['results'][0]['source'], 'Return policy')
+
+    def test_only_managers_and_admins_manage_documents_everyone_uses_them(self):
+        seller = make_user('sales@test.com', role='sales')
+        self.assertEqual(self.upload(seller, 'x', 'y').status_code, 403)
+        self.assertEqual(api(seller).get('/api/v1/assistant/knowledge/').status_code, 403)
+        manager = make_user('boss@test.com', role='manager')
+        self.assertEqual(self.upload(manager, 'Return policy', RETURNS).status_code, 201)
+        from .session import Session
+        self.assertIn('search_knowledge', Session.build(seller).tools)                   # a seller can still ask
+
+    def test_uploading_again_replaces_and_deleting_removes(self):
+        first = self.upload(self.admin, 'Return policy', RETURNS).data
+        again = self.upload(self.admin, 'Return policy', 'Return policy\n\nNo returns on Fridays.').data
+        self.assertEqual(first['id'], again['id'])
+        self.assertEqual(KnowledgeDocument.objects.count(), 1)
+        self.assertEqual(knowledge.search('fridays')[0]['source'], 'Return policy')
+        self.assertEqual(knowledge.search('unopened'), [])                               # the old text is gone
+        self.assertEqual(api(self.admin).delete(f"/api/v1/assistant/knowledge/{again['id']}/").status_code, 204)
+        self.assertEqual((KnowledgeDocument.objects.count(), KnowledgeChunk.objects.count()), (0, 0))
+        self.assertEqual(api(self.admin).delete(f"/api/v1/assistant/knowledge/{again['id']}/").status_code, 404)
+
+    def test_limits_and_the_switch(self):
+        self.assertEqual(self.upload(self.admin, '', 'x').status_code, 400)
+        self.assertEqual(self.upload(self.admin, 'big', 'x' * 200_001).status_code, 400)
+        with override_settings(ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS=1):
+            self.upload(self.admin, 'one', 'first document text')
+            self.assertEqual(self.upload(self.admin, 'two', 'second document text').status_code, 400)
+            self.assertEqual(self.upload(self.admin, 'one', 'replacing is not adding').status_code, 201)
+        api(self.admin).patch('/api/v1/system/features/assistant.knowledge/', {'enabled': False}, format='json')
+        self.assertEqual(self.upload(self.admin, 'late', 'text').status_code, 400)
+
+    def test_another_company_never_sees_these_documents(self):
+        self.upload(self.admin, 'Return policy', RETURNS)
+        other_org = make_organization('Other company', 'boss@other.test')
+        from common.tenancy import use_organization
+        with use_organization(other_org):
+            self.assertEqual(knowledge.search('return paper packs'), [])
+            self.assertEqual(KnowledgeDocument.objects.count(), 0)
+        boss = User.objects.get(email='boss@other.test')
+        self.assertEqual(api(boss, other_org).get('/api/v1/assistant/knowledge/').data, [])
+
+    def test_mcp_clients_can_search_too(self):
+        api(self.admin).patch('/api/v1/system/features/assistant.mcp/', {'enabled': True}, format='json')
+        self.upload(self.admin, 'Return policy', RETURNS)
+        body = {'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'search_knowledge', 'arguments': {'query': 'return'}}}
+        reply = api(self.admin).post('/api/v1/assistant/mcp/', body, format='json').data['result']
+        self.assertFalse(reply['isError'])
+        self.assertIn('Return policy', reply['content'][0]['text'])
+
+
+# ──────────────────────────────────────────── the LangChain provider ────────────────────────────────────────────
+
+from .llm import langchain_provider  # noqa: E402
+
+
+@unittest.skipUnless(langchain_provider.installed(), 'langchain-core is not installed (optional)')
+class LangChainProviderTests(AssistantTestCase):
+
+    def fake_model(self, *answers, fail=None):
+        """A LangChain chat model that plays scripted answers (text, or text plus tool calls) and records its input."""
+        from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
+        from langchain_core.messages import AIMessage, AIMessageChunk
+        from langchain_core.outputs import ChatGenerationChunk
+
+        class Fake(GenericFakeChatModel):
+            seen: list = []
+            bound: list = []
+
+            def bind_tools(self, tools, **kw):
+                self.bound.append(tools)
+                return self
+
+            def _stream(self, messages, stop=None, run_manager=None, **kw):
+                self.seen.append(messages)
+                if fail:
+                    raise fail
+                message = next(self.messages)
+                yield ChatGenerationChunk(message=AIMessageChunk(
+                    content=message.content, tool_calls=message.tool_calls,
+                    usage_metadata={'input_tokens': 7, 'output_tokens': 3, 'total_tokens': 10}))
+
+        return Fake(messages=iter(answers), seen=[], bound=[])
+
+    def provider(self, model):
+        return langchain_provider.LangChainLLM(model)
+
+    def test_our_messages_become_langchain_messages(self):
+        from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
+        converted = langchain_provider.to_langchain('Be brief.', [
+            {'role': 'user', 'content': [{'type': 'text', 'text': 'who owes?'}]},
+            {'role': 'assistant', 'content': [{'type': 'text', 'text': 'Checking. '},
+                                              {'type': 'tool_use', 'id': 't1', 'name': 'get_customer_dues', 'input': {'a': 1}}]},
+            {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': '{"x": 1}'}]},
+        ])
+        self.assertEqual([type(m) for m in converted], [SystemMessage, HumanMessage, AIMessage, ToolMessage])
+        self.assertEqual(converted[2].tool_calls[0]['name'], 'get_customer_dues')
+        self.assertEqual((converted[3].tool_call_id, converted[3].content), ('t1', '{"x": 1}'))
+
+    def test_our_tools_become_function_definitions(self):
+        defs = langchain_provider.tools_for([toolbox.BY_NAME['get_cash_book'].definition()])
+        self.assertEqual(defs[0]['type'], 'function')
+        self.assertEqual(defs[0]['function']['name'], 'get_cash_book')
+        self.assertIn('account_id', defs[0]['function']['parameters']['properties'])
+
+    def test_the_stream_yields_text_then_the_finished_turn_with_tool_calls_and_usage(self):
+        from langchain_core.messages import AIMessage
+        model = self.fake_model(AIMessage(content='Let me look. ', tool_calls=[
+            {'name': 'get_customer_dues', 'args': {}, 'id': 'c1', 'type': 'tool_call'}]))
+        events = list(self.provider(model).stream(system='s', tools=[toolbox.BY_NAME['get_customer_dues'].definition()],
+                                                  messages=[{'role': 'user', 'content': [{'type': 'text', 'text': 'hi'}]}]))
+        self.assertEqual(events[0], ('text', 'Let me look. '))
+        kind, final = events[-1]
+        self.assertEqual(kind, 'final')
+        self.assertEqual([b['type'] for b in final['content']], ['text', 'tool_use'])
+        self.assertEqual(final['content'][1], {'type': 'tool_use', 'id': 'c1', 'name': 'get_customer_dues', 'input': {}})
+        self.assertEqual((final['stop_reason'], final['usage']['input_tokens'], final['usage']['output_tokens']), ('tool_use', 7, 3))
+        self.assertEqual(model.bound[0][0]['function']['name'], 'get_customer_dues')
+
+    def test_a_whole_chat_runs_on_a_langchain_model_with_tools_approval_and_traces(self):
+        from langchain_core.messages import AIMessage
+        from . import llm as llm_module
+        model = self.fake_model(
+            AIMessage(content='', tool_calls=[{'name': 'get_customer_dues', 'args': {}, 'id': 'a', 'type': 'tool_call'}]),
+            AIMessage(content='Customer C1 owes 200.'))
+
+        class Provider:
+            name = 'lc-test'
+            configured = classmethod(lambda cls: True)
+            from_settings = classmethod(lambda cls: langchain_provider.LangChainLLM(model))
+
+        mock.patch.stopall()
+        llm_module.register_provider('lc-test', Provider)
+        self.addCleanup(llm_module.PROVIDERS.pop, 'lc-test')
+        with override_settings(ASSISTANT_PROVIDER='lc-test'):
+            events = read(api(self.admin).post('/api/v1/assistant/chat/', {'message': 'who owes?'}, format='json'))
+        self.assertEqual(events[-1]['type'], 'done')
+        self.assertIn('Customer C1 owes 200.', text_of(events))
+        second_input = model.seen[1]
+        self.assertEqual(type(second_input[-1]).__name__, 'ToolMessage')           # the real tool result went back
+        trace = TurnTrace.objects.get()
+        self.assertEqual((trace.input_tokens, trace.output_tokens), (14, 6))      # usage flows into the trace
+
+    def test_a_failing_model_is_a_clean_error(self):
+        with self.assertRaises(LLMError) as caught:
+            list(self.provider(self.fake_model(fail=RuntimeError('secret internal detail'))).stream(
+                system='s', tools=[], messages=[{'role': 'user', 'content': [{'type': 'text', 'text': 'hi'}]}]))
+        self.assertNotIn('secret', str(caught.exception))                      # the detail stays out of the user's screen
+
+    def test_it_is_not_set_up_without_a_model_name(self):
+        from . import llm as llm_module
+        mock.patch.stopall()
+        with override_settings(ASSISTANT_PROVIDER='langchain', ASSISTANT_LANGCHAIN_MODEL=''):
+            self.assertFalse(llm_module.configured())
+            with self.assertRaises(llm_module.LLMNotConfigured):
+                llm_module.get_llm()

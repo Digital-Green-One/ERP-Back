@@ -52,3 +52,54 @@ class PendingAction(TenantModel):
 
     class Meta(TenantModel.Meta):
         ordering = ['message_id', 'position']
+
+
+class TurnTrace(TenantModel):
+    """What one turn cost and how it went: metadata only, NEVER message text (conversations may hold payroll answers).
+    One row per question or per approval decision; used for the usage report, the rate limit and for finding trouble."""
+    QUESTION, DECISION, MCP = 'question', 'decision', 'mcp'
+    KINDS = [(QUESTION, 'Question'), (DECISION, 'Approval decision'), (MCP, 'MCP tool call')]
+    OK, PAUSED, ERROR, INCOMPLETE = 'ok', 'paused', 'error', 'incomplete'
+    STATUSES = [(OK, 'Answered'), (PAUSED, 'Waiting for approval'), (ERROR, 'Failed'), (INCOMPLETE, 'Stopped early')]
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+    conversation = models.ForeignKey(Conversation, on_delete=models.SET_NULL, null=True, related_name='+')
+    kind = models.CharField(max_length=10, choices=KINDS)
+    status = models.CharField(max_length=12, choices=STATUSES, default=INCOMPLETE)
+    model = models.CharField(max_length=80, blank=True, default='')
+    latency_ms = models.PositiveIntegerField(default=0)
+    model_calls = models.PositiveSmallIntegerField(default=0)
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    cached_tokens = models.PositiveIntegerField(default=0)
+    tools = models.JSONField(default=list, blank=True)          # [{'name': ..., 'ms': ..., 'error': bool}]
+    error = models.CharField(max_length=200, blank=True, default='')
+
+    class Meta(TenantModel.Meta):
+        indexes = [models.Index(fields=['user', 'kind', 'created_at'])]
+
+
+class KnowledgeDocument(TenantModel):
+    """A company document the assistant may search (a policy, a procedure, a price rule): optional feature
+    `assistant.knowledge`. Kept per company; only administrators add or remove them."""
+    title = models.CharField(max_length=200)
+    text = models.TextField()
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+
+    class Meta(TenantModel.Meta):
+        constraints = [models.UniqueConstraint(fields=['organization', 'title'], name='assistant_document_title_per_company')]
+
+    def __str__(self):
+        return self.title
+
+
+class KnowledgeChunk(TenantModel):
+    """One searchable piece of a document, with its words counted once when it was added (for the BM25 ranking)."""
+    document = models.ForeignKey(KnowledgeDocument, on_delete=models.CASCADE, related_name='chunks')
+    position = models.PositiveIntegerField()
+    text = models.TextField()
+    terms = models.JSONField(default=dict)                 # {word: how many times}
+    length = models.PositiveIntegerField(default=0)        # words in the chunk
+
+    class Meta(TenantModel.Meta):
+        ordering = ['document_id', 'position']

@@ -12,6 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --upgrade pip && pip install --no-cache-dir -r requirements.txt
 
+# The assistant's analysis sandbox needs bubblewrap AND unprivileged user namespaces, which Docker blocks by default
+# (run with a seccomp profile that allows them). Without it the analysis tool is simply not offered.
+# RUN apt-get update && apt-get install -y --no-install-recommends bubblewrap && rm -rf /var/lib/apt/lists/*
+
 COPY . .
 
 RUN chmod +x entrypoint.sh

@@ -15,6 +15,7 @@ class AnthropicLLM:
         self._anthropic = anthropic
         self._client = anthropic.Anthropic(api_key=api_key, timeout=timeout)
         self._model, self._max_tokens = model, max_tokens
+        self.model = model                      # shown in the usage trace
 
     @classmethod
     def configured(cls) -> bool:
@@ -55,4 +56,8 @@ class AnthropicLLM:
                 content.append({'type': 'text', 'text': block.text})
             elif block.type == 'tool_use':
                 content.append({'type': 'tool_use', 'id': block.id, 'name': block.name, 'input': block.input})
-        yield 'final', {'content': content, 'stop_reason': final.stop_reason}
+        usage = getattr(final, 'usage', None)
+        yield 'final', {'content': content, 'stop_reason': final.stop_reason, 'usage': {
+            'input_tokens': getattr(usage, 'input_tokens', 0) or 0,
+            'output_tokens': getattr(usage, 'output_tokens', 0) or 0,
+            'cached_tokens': getattr(usage, 'cache_read_input_tokens', 0) or 0}}

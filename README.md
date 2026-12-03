@@ -86,7 +86,7 @@ All settings come from `.env`:
 | `JWT_ACCESS_HOURS` / `JWT_REFRESH_DAYS` | `12` / `7` | Token lifetimes |
 | `AUTH_THROTTLE_RATE` | `20/min` | Login rate limit |
 | `AUTO_CUSTOMER_ALLOW_DUE` | `False` | Let customers auto-created on a sales order buy on due before a credit limit is set |
-| `ANTHROPIC_API_KEY` | *(empty)* | The AI assistant's key. Empty = the Assistant page says it is not set up; nothing else is affected. Also `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_MAX_TOKENS`, `ASSISTANT_HISTORY_MESSAGES` |
+| `ANTHROPIC_API_KEY` | *(empty)* | The AI assistant's key. Empty = the Assistant page says it is not set up; nothing else is affected. Also `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX` (needs `bubblewrap` for analysis), and more: see [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md) |
 | `ERP_<SERVICE>_URL` | *(empty = same host)* | Where a service lives once split out (`AUTH`, `FINANCE`, `HRM`, `SCM`, `REPORTING`, `AI`) |
 
 Per-company configuration (which modules and features are on, and their settings) is not in `.env`: it lives in the
