@@ -25,12 +25,11 @@ from common.tenancy import DEFAULT_ORGANIZATION_ID, current_organization
 from common.testing import add_stock, api, make_customer, make_organization, make_product, make_user, make_warehouse
 
 from . import tools as toolbox
-from .agent import for_api
+from .history import for_api, ui_messages
 from .context import SessionContext, build_context
 from .gateway import GatewayError, InProcessGateway
 from .llm import LLMError
 from .models import Conversation, Message, PendingAction
-from .views import ui_messages
 
 
 # ───────────────────────────────────────── a model that follows a script ─────────────────────────────────────────
@@ -576,3 +575,75 @@ class HistoryTests(AssistantTestCase):
             {'role': 'user', 'text': 'q', 'tools': []},
             {'role': 'assistant', 'text': 'A B', 'tools': ['get_cash_balances']},
         ])
+
+
+# ───────────────────────────────────────────── the seams ─────────────────────────────────────────────
+
+class ModularityTests(AssistantTestCase):
+
+    def test_the_provider_is_a_setting_and_an_unknown_one_is_just_not_set_up(self):
+        from . import llm as llm_module
+        mock.patch.stopall()                                              # the real provider lookup
+        with override_settings(ASSISTANT_PROVIDER='no-such-provider'):
+            self.assertFalse(llm_module.configured())
+            with self.assertRaises(llm_module.LLMNotConfigured) as caught:
+                llm_module.get_llm()
+            self.assertIn('anthropic', str(caught.exception))             # it says what is available
+        events = read(api(self.admin).post('/api/v1/assistant/chat/', {'message': 'hi'}, format='json'))
+        self.assertEqual(events[-1]['type'], 'error')
+
+    def test_a_new_provider_is_one_class_and_a_setting(self):
+        from . import llm as llm_module
+        mock.patch.stopall()
+
+        class Echo:                                                       # what a provider has to be
+            name = 'echo'
+
+            @classmethod
+            def configured(cls):
+                return True
+
+            @classmethod
+            def from_settings(cls):
+                return ScriptedLLM(say('Echo provider here.'))
+
+        llm_module.register_provider('echo', Echo)
+        self.addCleanup(llm_module.PROVIDERS.pop, 'echo')
+        with override_settings(ASSISTANT_PROVIDER='echo'):
+            self.assertTrue(llm_module.configured())
+            status = api(self.admin).get('/api/v1/assistant/status/').data
+            events = read(api(self.admin).post('/api/v1/assistant/chat/', {'message': 'hi'}, format='json'))
+        self.assertTrue(status['configured'])
+        self.assertEqual(text_of(events), 'Echo provider here.')
+
+    def test_the_session_is_built_once_per_request_not_once_per_step(self):
+        from .session import Session
+        with mock.patch.object(Session, 'build', wraps=Session.build) as build:
+            llm = ScriptedLLM(call('list_warehouses', use_id='a'), call('get_cash_balances', use_id='b'), say('Done.'))
+            read(self.chat(self.admin, llm, 'two tool rounds'))
+            self.assertEqual(build.call_count, 1)
+
+            args = {'category_id': str(self.rent.id), 'amount': '5.00', 'method': 'cash'}
+            read(self.chat(self.admin, ScriptedLLM(call('record_expense', args, 'w1')), 'log it'))
+            build.reset_mock()
+            read(self.resume(self.admin, ScriptedLLM(say('Recorded.')), Conversation.objects.latest('created_at').id, True))
+            self.assertEqual(build.call_count, 1)                         # approving + the next model call: still one
+
+    def test_the_report_tool_is_offered_only_to_someone_who_may_open_a_report(self):
+        def offered(user):
+            ctx = build_context(user)
+            return {t.name for t in toolbox.offered(user, ctx, ModuleService.enabled_map())}
+
+        self.assertIn('get_report', offered(self.admin))
+        from apps.core.accounts.models import AccessGroup, Role
+        bare = make_user('bare@test.com', role='bare-role')
+        Role.objects.get(name='bare-role').groups.clear()
+        AccessGroup.objects.filter(for_everyone=True).update(permissions=['assistant.chat.view', 'assistant.chat.create'])
+        self.assertNotIn('get_report', offered(bare))
+
+    def test_the_tool_list_is_stable_and_split_by_area(self):
+        from .tools import accounting, due_collection, inventory, money, payroll, people, purchasing, reports, sales
+        areas = (inventory, sales, due_collection, purchasing, money, accounting, people, payroll, reports)
+        self.assertEqual([t.name for t in toolbox.TOOLS], [t.name for m in areas for t in m.TOOLS])
+        self.assertEqual(len(toolbox.TOOLS), 32)
+        self.assertEqual({t.name for m in (purchasing, money) for t in m.TOOLS if t.write}, toolbox.WRITE_TOOL_NAMES)

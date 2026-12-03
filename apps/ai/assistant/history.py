@@ -1,0 +1,62 @@
+"""The conversation as message blocks: what is sent back to the model, and what the screen shows.
+
+Stored messages are the model API's own format (a message is a role and a list of content blocks: text, tool_use,
+tool_result), so the saved history can be sent back as it is. Nothing here touches the database.
+"""
+from django.conf import settings
+
+OLD_RESULT_CHARS = 3000        # tool results older than the last few messages are cut to this length when resent
+KEEP_RECENT = 4
+
+
+def tool_result(use_id: str, text: str, is_error: bool) -> dict:
+    """The block that answers one tool_use (every tool call must be answered in the next message)."""
+    block = {'type': 'tool_result', 'tool_use_id': use_id, 'content': text}
+    if is_error:
+        block['is_error'] = True
+    return block
+
+
+def is_plain_user_turn(message: dict) -> bool:
+    """A user message that starts a question (has text), not one that only carries tool results."""
+    return message['role'] == 'user' and any(b.get('type') == 'text' for b in message['content'])
+
+
+def for_api(history: list[dict]) -> list[dict]:
+    """What is actually sent: the last N messages (starting at a question, never at a tool result) with old, large tool
+    results shortened. The stored history is untouched."""
+    limit = settings.ASSISTANT_HISTORY_MESSAGES
+    messages = history[-limit:] if len(history) > limit else list(history)
+    start = next((i for i, m in enumerate(messages) if is_plain_user_turn(m)), None)
+    if start is None:
+        messages = list(history)        # nothing to cut at: send it whole rather than break the tool pairing
+    else:
+        messages = messages[start:]
+    out = []
+    for i, message in enumerate(messages):
+        recent = i >= len(messages) - KEEP_RECENT
+        blocks = []
+        for block in message['content']:
+            if not recent and block.get('type') == 'tool_result' and len(str(block.get('content', ''))) > OLD_RESULT_CHARS:
+                block = {**block, 'content': str(block['content'])[:OLD_RESULT_CHARS] + ' …[older result shortened]'}
+            blocks.append(block)
+        out.append({'role': message['role'], 'content': blocks})
+    return out
+
+
+def ui_messages(conversation) -> list[dict]:
+    """The stored turns as the chat shows them: a question, then ONE answer bubble with its text and the tools used
+    (the model's several steps of one answer are merged, as they were when streamed)."""
+    shown: list[dict] = []
+    for message in conversation.messages.all():
+        blocks = message.content
+        if message.role == 'user':
+            text = ''.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
+            if text:
+                shown.append({'role': 'user', 'text': text, 'tools': []})
+            continue
+        if not shown or shown[-1]['role'] != 'assistant':
+            shown.append({'role': 'assistant', 'text': '', 'tools': []})
+        shown[-1]['text'] += ''.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
+        shown[-1]['tools'] += [b['name'] for b in blocks if b.get('type') == 'tool_use']
+    return shown

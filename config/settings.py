@@ -176,6 +176,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ── AI assistant (apps/ai, docs/AI_ASSISTANT.md) ──
 # The key stays on the server; without it the Assistant page says it is not set up. Everything else works as usual.
+ASSISTANT_PROVIDER = os.getenv('ASSISTANT_PROVIDER', 'anthropic')                 # see apps/ai/assistant/llm/
 ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
 ASSISTANT_MODEL = os.getenv('ASSISTANT_MODEL', 'claude-sonnet-5-5')
 ASSISTANT_MAX_TOKENS = int(os.getenv('ASSISTANT_MAX_TOKENS', '2048'))        # per model answer

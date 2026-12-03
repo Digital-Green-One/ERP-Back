@@ -1,32 +1,31 @@
-"""The language model, behind one small interface so the vendor can be swapped (or faked in tests) in one place.
-
-`stream(system, tools, messages)` yields ('text', piece) while the model writes, then one ('final', {...}) with the
-finished assistant turn as plain content blocks (text / tool_use) and the stop reason.
-"""
-from typing import Any, Iterator, Protocol
+"""Anthropic (Claude) as a provider: reads ANTHROPIC_API_KEY and ASSISTANT_MODEL / _MAX_TOKENS / _TIMEOUT_SECONDS."""
+from typing import Any, Iterator
 
 from django.conf import settings
 
-
-class LLMError(Exception):
-    """The model could not answer (network, rate limit, bad key). The message is safe to show the user."""
-
-
-class LLMNotConfigured(LLMError):
-    pass
-
-
-class LLM(Protocol):
-    def stream(self, *, system: str, tools: list[dict], messages: list[dict]) -> Iterator[tuple[str, Any]]: ...
+from .base import LLM, LLMError, LLMNotConfigured
 
 
 class AnthropicLLM:
+    name = 'anthropic'
+
     def __init__(self, api_key: str, model: str, max_tokens: int, timeout: float):
         import anthropic
 
         self._anthropic = anthropic
         self._client = anthropic.Anthropic(api_key=api_key, timeout=timeout)
         self._model, self._max_tokens = model, max_tokens
+
+    @classmethod
+    def configured(cls) -> bool:
+        return bool(settings.ANTHROPIC_API_KEY)
+
+    @classmethod
+    def from_settings(cls) -> LLM:
+        if not cls.configured():
+            raise LLMNotConfigured('The assistant is not set up: ANTHROPIC_API_KEY is missing on the server.')
+        return cls(settings.ANTHROPIC_API_KEY, settings.ASSISTANT_MODEL, settings.ASSISTANT_MAX_TOKENS,
+                   settings.ASSISTANT_TIMEOUT_SECONDS)
 
     def stream(self, *, system: str, tools: list[dict], messages: list[dict]) -> Iterator[tuple[str, Any]]:
         a = self._anthropic
@@ -57,14 +56,3 @@ class AnthropicLLM:
             elif block.type == 'tool_use':
                 content.append({'type': 'tool_use', 'id': block.id, 'name': block.name, 'input': block.input})
         yield 'final', {'content': content, 'stop_reason': final.stop_reason}
-
-
-def configured() -> bool:
-    return bool(settings.ANTHROPIC_API_KEY)
-
-
-def get_llm() -> LLM:
-    if not configured():
-        raise LLMNotConfigured('The assistant is not set up: ANTHROPIC_API_KEY is missing on the server.')
-    return AnthropicLLM(settings.ANTHROPIC_API_KEY, settings.ASSISTANT_MODEL, settings.ASSISTANT_MAX_TOKENS,
-                        settings.ASSISTANT_TIMEOUT_SECONDS)

@@ -34,10 +34,46 @@ with a key you set on the server.
   admin (they can hold payroll answers). The stored history is always valid to send back to the model: a turn is saved
   only when it ends or pauses for approval.
 
+## Code layout (`apps/ai/assistant/`)
+
+| File | Job |
+|---|---|
+| `views.py`, `urls.py`, `serializers.py` | the API: status, chat and resume (server-sent events), the caller's own conversations |
+| `agent.py` | only the loop: question → model → tools → answer, pausing when a change needs approval |
+| `session.py` | who, which company, which tools this user is offered, the system prompt: built **once per request** |
+| `llm/` | the model behind one interface; one file per provider (`anthropic_provider.py`) |
+| `tools/` | what the assistant can ask of the ERP: `engine.py` (how a tool is declared, offered and run) and one table per area (`inventory`, `sales`, `due_collection`, `purchasing`, `money`, `accounting`, `people`, `payroll`, `reports`) |
+| `gateway.py` | the only way out: the ERP's own REST API, called as the user (`InProcessGateway`) |
+| `approvals.py` | approving or rejecting a proposed change (runs the stored arguments) |
+| `store.py` | the only code that reads or writes conversations and pending changes |
+| `history.py`, `prompt.py`, `context.py` | message blocks (what is resent, what the screen shows), the prompt text, the session context |
+| `models.py`, `manifest.py` | `Conversation`, `Message`, `PendingAction`; the module, feature and permission entity |
+
+The tool tables stay inside this app on purpose (not in the other apps' manifests): that keeps the `ai` service dependent on
+`auth` only, and they move with it if it is ever split out.
+
+## Adding things
+
+**A tool**: add one row to the table of its area in `tools/` (a new area: a new file there, listed in `tools/__init__.py`):
+
+```python
+Tool('get_supplier_statement', 'A supplier\'s statement: every bill and payment with the running balance.',
+     '/suppliers/{supplier_id}/statement/', (ID('supplier_id', 'Supplier id from search_suppliers', required=True),)),
+```
+
+Its module and permission are read from the route, so it is offered to the right people without anything else; a
+custom `run=` handles the rare case where one plain API call is not enough. The "every read tool" test fails until the
+new tool has a real call there. Add new tools at the END of their area: the tool list is part of the prompt the model
+API caches.
+
+**A model provider**: a class with `configured()`, `from_settings()` and `stream()` (see `llm/base.py`; the content-block
+format is the contract, so a provider for another API converts at its edge), added to `PROVIDERS` in `llm/__init__.py`
+(or `register_provider(name, cls)`), then `ASSISTANT_PROVIDER=<name>`. Nothing else knows which one runs.
+
 ## Setting it up
 
 1. `pip install -r requirements.txt` (adds `anthropic`), then `python manage.py migrate`.
-2. Put the key in the server's `.env`: `ANTHROPIC_API_KEY=...` (optional: `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`).
+2. Put the key in the server's `.env`: `ANTHROPIC_API_KEY=...` (optional: `ASSISTANT_PROVIDER` (default `anthropic`), `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`).
 3. Nothing else for permissions: `migrate` gives the `assistant.chat.*` permissions to each company's **Everyone** group
    (a data migration, once), and a new company gets them with its starter groups. A company that later takes them away keeps it.
 4. Restart. With gunicorn use threads (the Dockerfile does): an answer is streamed and keeps its worker busy for a few seconds.
@@ -80,7 +116,7 @@ an MCP server and multi-agent routing. Each would be added as its own piece when
 
 ## When this API grows
 
-A new endpoint is not visible to the assistant until a tool exists for it: one row in `apps/ai/assistant/tools.py`. The tests
+A new endpoint is not visible to the assistant until a tool exists for it: one row in the right table under `apps/ai/assistant/tools/`. The tests
 (`apps/ai/assistant/tests.py`) fail if a read tool is not exercised there, and run every tool against the real
 endpoints; reports need nothing, because `get_report` follows the report catalog.
 

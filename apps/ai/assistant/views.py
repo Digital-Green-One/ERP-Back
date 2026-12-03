@@ -13,31 +13,15 @@ from common.tenancy import current_organization_id, use_organization
 
 from . import llm as llm_module
 from .agent import Assistant
+from .history import ui_messages
 from .gateway import InProcessGateway
 from .models import Conversation
+from .store import ConversationStore
 from .serializers import ChatSerializer, ResumeSerializer
 
 # every staff member may use the assistant by default (an admin can narrow it under Access); it can only ever do
 # what the signed-in user may do, because every tool is a call of the ERP API with their token
 ACCESS = {'read': [ANY_EMPLOYEE], 'write': [ANY_EMPLOYEE]}
-
-
-def ui_messages(conversation: Conversation) -> list[dict]:
-    """The stored turns as the chat shows them: a question, then ONE answer bubble with its text and the tools used
-    (the model's several steps of one answer are merged, as they were when streamed)."""
-    shown: list[dict] = []
-    for message in conversation.messages.all():
-        blocks = message.content
-        if message.role == 'user':
-            text = ''.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
-            if text:
-                shown.append({'role': 'user', 'text': text, 'tools': []})
-            continue
-        if not shown or shown[-1]['role'] != 'assistant':
-            shown.append({'role': 'assistant', 'text': '', 'tools': []})
-        shown[-1]['text'] += ''.join(b.get('text', '') for b in blocks if b.get('type') == 'text')
-        shown[-1]['tools'] += [b['name'] for b in blocks if b.get('type') == 'tool_use']
-    return shown
 
 
 def _own(request, pk) -> Conversation:
@@ -70,7 +54,7 @@ class ConversationViewSet(viewsets.ViewSet):
     def retrieve(self, request, pk=None):
         conversation = _own(request, pk)
         pending = [{'id': a.tool_use_id, 'name': a.name, 'args': a.args}
-                   for a in Assistant._pending(conversation) if a.is_write and a.status == 'pending']
+                   for a in ConversationStore(conversation).pending() if a.is_write and a.status == 'pending']
         return Response({'id': conversation.id, 'title': conversation.title,
                          'messages': ui_messages(conversation), 'pending': pending})
 
