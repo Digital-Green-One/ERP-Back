@@ -1,9 +1,12 @@
-"""Anthropic (Claude) as a provider: reads ANTHROPIC_API_KEY and ASSISTANT_MODEL / _MAX_TOKENS / _TIMEOUT_SECONDS."""
+"""Anthropic (Claude) as a provider: reads ANTHROPIC_API_KEY and ASSISTANT_MODEL (default below) / _MAX_TOKENS / _TIMEOUT_SECONDS."""
 from typing import Any, Iterator
 
 from django.conf import settings
 
 from .base import LLM, LLMError, LLMNotConfigured
+
+
+DEFAULT_MODEL = 'claude-sonnet-5-5'
 
 
 class AnthropicLLM:
@@ -18,6 +21,10 @@ class AnthropicLLM:
         self.model = model                      # shown in the usage trace
 
     @classmethod
+    def model_name(cls) -> str:
+        return settings.ASSISTANT_MODEL or DEFAULT_MODEL
+
+    @classmethod
     def configured(cls) -> bool:
         return bool(settings.ANTHROPIC_API_KEY)
 
@@ -25,7 +32,7 @@ class AnthropicLLM:
     def from_settings(cls) -> LLM:
         if not cls.configured():
             raise LLMNotConfigured('The assistant is not set up: ANTHROPIC_API_KEY is missing on the server.')
-        return cls(settings.ANTHROPIC_API_KEY, settings.ASSISTANT_MODEL, settings.ASSISTANT_MAX_TOKENS,
+        return cls(settings.ANTHROPIC_API_KEY, cls.model_name(), settings.ASSISTANT_MAX_TOKENS,
                    settings.ASSISTANT_TIMEOUT_SECONDS)
 
     def stream(self, *, system: str, tools: list[dict], messages: list[dict]) -> Iterator[tuple[str, Any]]:

@@ -46,7 +46,7 @@ class StatusView(APIView):
     role_access = ACCESS
 
     def get(self, request):
-        return Response({'configured': llm_module.configured(), 'model': settings.ASSISTANT_MODEL,
+        return Response({'configured': llm_module.configured(), **llm_module.describe(),
                          'changes_allowed': feature_enabled('assistant.allow_changes'), 'sandbox': sandbox.name()})
 
 

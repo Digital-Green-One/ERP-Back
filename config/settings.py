@@ -178,7 +178,22 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # The key stays on the server; without it the Assistant page says it is not set up. Everything else works as usual.
 ASSISTANT_PROVIDER = os.getenv('ASSISTANT_PROVIDER', 'anthropic')                 # see apps/ai/assistant/llm/
 ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
-ASSISTANT_MODEL = os.getenv('ASSISTANT_MODEL', 'claude-sonnet-5-5')
+ASSISTANT_MODEL = os.getenv('ASSISTANT_MODEL', '')        # the provider's own model name; empty = Claude Sonnet for anthropic
+# Other model providers (apps/ai/assistant/llm/openai_compat.py): ASSISTANT_PROVIDER = openrouter | google | openai | groq | ollama |
+# openai_compatible. Each needs its key (not ollama) and ASSISTANT_MODEL; a *_BASE_URL overrides the endpoint (a proxy, a region).
+OPENROUTER_API_KEY = os.getenv('OPENROUTER_API_KEY', '')
+OPENROUTER_BASE_URL = os.getenv('OPENROUTER_BASE_URL', '')
+GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY', '')
+GEMINI_API_KEY = os.getenv('GEMINI_API_KEY', '')
+GOOGLE_BASE_URL = os.getenv('GOOGLE_BASE_URL', '')
+OPENAI_API_KEY = os.getenv('OPENAI_API_KEY', '')
+OPENAI_BASE_URL = os.getenv('OPENAI_BASE_URL', '')
+GROQ_API_KEY = os.getenv('GROQ_API_KEY', '')
+GROQ_BASE_URL = os.getenv('GROQ_BASE_URL', '')
+OLLAMA_BASE_URL = os.getenv('OLLAMA_BASE_URL', '')        # default http://127.0.0.1:11434/v1
+ASSISTANT_BASE_URL = os.getenv('ASSISTANT_BASE_URL', '')  # for ASSISTANT_PROVIDER=openai_compatible
+ASSISTANT_API_KEY = os.getenv('ASSISTANT_API_KEY', '')    # ... and its key, if it wants one
+ASSISTANT_STREAM_USAGE = os.getenv('ASSISTANT_STREAM_USAGE', '1') == '1'   # ask for token counts; set 0 if a server rejects it
 ASSISTANT_LANGCHAIN_MODEL = os.getenv('ASSISTANT_LANGCHAIN_MODEL', '')                 # for ASSISTANT_PROVIDER=langchain
 ASSISTANT_MAX_TOKENS = int(os.getenv('ASSISTANT_MAX_TOKENS', '2048'))        # per model answer
 ASSISTANT_MAX_STEPS = int(os.getenv('ASSISTANT_MAX_STEPS', '8'))             # tool rounds in one question

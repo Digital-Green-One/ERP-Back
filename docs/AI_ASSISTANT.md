@@ -41,7 +41,7 @@ with a key you set on the server.
 | `views.py`, `urls.py`, `serializers.py` | the API: status, chat and resume (server-sent events), the caller's own conversations |
 | `agent.py` | only the loop: question → model → tools → answer, pausing when a change needs approval |
 | `session.py` | who, which company, which tools this user is offered, the system prompt: built **once per request** |
-| `llm/` | the model behind one interface; one file per provider (`anthropic_provider.py`, optional `langchain_provider.py`) |
+| `llm/` | the model behind one interface: `anthropic_provider.py`, `openai_compat.py` (OpenRouter, Google, OpenAI, Groq, Ollama, any OpenAI-style server) and the optional `langchain_provider.py` |
 | `tools/` | what the assistant can ask of the ERP: `engine.py` (how a tool is declared, offered and run) and one table per area (`inventory`, `sales`, `due_collection`, `purchasing`, `money`, `accounting`, `people`, `payroll`, `reports`, `analysis`, `knowledge`) |
 | `sandbox/` | where model-written SQL / Python runs: bubblewrap, never the server's own process |
 | `guardrails.py`, `observability.py` | the rate limit; the metadata-only trace of every turn (and optional OpenTelemetry spans) |
@@ -70,7 +70,7 @@ custom `run=` handles the rare case where one plain API call is not enough. The 
 new tool has a real call there. Add new tools at the END of their area: the tool list is part of the prompt the model
 API caches.
 
-**A model provider**: a class with `configured()`, `from_settings()` and `stream()` (see `llm/base.py`; the content-block
+**Switching the model service** is a setting, see [Model providers](#model-providers). **Writing a new provider**: a class with `configured()`, `from_settings()` and `stream()` (see `llm/base.py`; the content-block
 format is the contract, so a provider for another API converts at its edge), added to `PROVIDERS` in `llm/__init__.py`
 (or `register_provider(name, cls)`), then `ASSISTANT_PROVIDER=<name>`. Nothing else knows which one runs. Or use
 **LangChain** and get most vendors for free: see [LangChain](#langchain-optional).
@@ -78,12 +78,12 @@ format is the contract, so a provider for another API converts at its edge), add
 ## Setting it up
 
 1. `pip install -r requirements.txt` (adds `anthropic`), then `python manage.py migrate`.
-2. Put the key in the server's `.env`: `ANTHROPIC_API_KEY=...` (optional: `ASSISTANT_PROVIDER` (default `anthropic`), `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`).
+2. Put the key in the server's `.env`: `ANTHROPIC_API_KEY=...` for the default, or choose another provider (see [Model providers](#model-providers)): for example `ASSISTANT_PROVIDER=openrouter`, `OPENROUTER_API_KEY=...`, `ASSISTANT_MODEL=google/gemini-2.0-flash-001`.
 3. Nothing else for permissions: `migrate` gives the `assistant.chat.*` permissions to each company's **Everyone** group
    (a data migration, once), and a new company gets them with its starter groups. A company that later takes them away keeps it.
 4. Restart. With gunicorn use threads (the Dockerfile does): an answer is streamed and keeps its worker busy for a few seconds.
 
-Without a key the Assistant page says "not set up" and everything else works as before.
+Without a configured provider the Assistant page says "not set up" and everything else works as before.
 
 ## Switches (per company, in the app)
 
@@ -94,6 +94,36 @@ Without a key the Assistant page says "not set up" and everything else works as 
 | Access (roles / groups) | `assistant.chat.view` / `create` / `delete`; every staff member has them through *Everyone* by default |
 | Platform admin | can take the module away from a company |
 
+## Model providers
+
+The assistant is not tied to one vendor. Pick the provider in `.env`:
+
+| `ASSISTANT_PROVIDER` | Needs | Example `ASSISTANT_MODEL` |
+|---|---|---|
+| `anthropic` (default) | `ANTHROPIC_API_KEY` | *(empty = Claude Sonnet)* |
+| `openrouter` | `OPENROUTER_API_KEY` | `google/gemini-2.0-flash-001`, `anthropic/claude-sonnet-4.5`, `meta-llama/llama-3.3-70b-instruct` |
+| `google` (Gemini) | `GOOGLE_API_KEY` (or `GEMINI_API_KEY`) | `gemini-2.0-flash` |
+| `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` |
+| `groq` | `GROQ_API_KEY` | `llama-3.3-70b-versatile` |
+| `ollama` (a model on your own server) | nothing; `OLLAMA_BASE_URL` if not `http://127.0.0.1:11434/v1` | `llama3.1` |
+| `openai_compatible` | `ASSISTANT_BASE_URL` (+ `ASSISTANT_API_KEY` if it wants one) | whatever the server serves: vLLM, LM Studio, llama.cpp, Together, DeepSeek, Mistral, a company gateway |
+| `langchain` (optional extra) | `ASSISTANT_LANGCHAIN_MODEL` and the vendor's package | `openai:gpt-4o-mini`; for vendors without an OpenAI-style API |
+
+Everything except Anthropic goes through one dependency-free provider (`llm/openai_compat.py`): plain HTTP to an OpenAI-style
+`/chat/completions` endpoint, so there is nothing to install and every provider behaves the same: streaming, tool calls, the
+usage report, approvals, guardrails. A `<NAME>_BASE_URL` setting (`OPENROUTER_BASE_URL`, `GOOGLE_BASE_URL`, …) points a provider at a
+proxy or another region. The status screen shows which provider and model are in use (never a key), and each usage trace records the model.
+
+Things to know before choosing:
+- **The model must support tool calling.** Without it the assistant can only chat and cannot look anything up. Large hosted models
+  do; small local ones (Ollama) often call tools unreliably, so test with your own questions.
+- **Quality and cost differ a lot between models.** The assistant's rules (answer only from tool data, ask for approval) are in the
+  prompt, which weaker models follow less well. The approval step and the permissions are enforced by the server, not by the model, so
+  a weaker model can be less helpful but never less safe.
+- **Where the data goes.** The questions and the ERP data the assistant reads are sent to the provider you choose. With `ollama` or your
+  own `openai_compatible` server they stay on your network.
+- Prompt caching (a saving on long conversations) is used with Anthropic only for now.
+
 ## Switches at a glance
 
 | Feature (Settings › Features) | Default | What it does |
@@ -103,7 +133,7 @@ Without a key the Assistant page says "not set up" and everything else works as 
 | MCP access | **off** | lets an MCP client read ERP data with the user's own token |
 | Company documents | **off** | search documents an administrator uploads |
 
-Server settings (`.env`): `ANTHROPIC_API_KEY`, `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX`,
+Server settings (`.env`): `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, the provider's key (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, …), `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX`,
 `ASSISTANT_SANDBOX_TIMEOUT_SECONDS`, `ASSISTANT_SANDBOX_MEMORY_MB`, `ASSISTANT_ANALYSIS_MAX_ROWS`, `ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS`.
 
 ## Analysis: SQL and Python over your data, in a sandbox
@@ -206,7 +236,7 @@ Not included: multi-agent routing and a LangGraph engine (see above), live-datab
 
 | Route | |
 |---|---|
-| `GET /assistant/status/` | is a key set, may it propose changes, which sandbox works (`bwrap` or null) |
+| `GET /assistant/status/` | is the provider set up, which provider and model, may it propose changes, which sandbox works (`bwrap` or null) |
 | `GET /assistant/usage/?days=30` | cost and activity of the company's assistant (managers, admins) |
 | `POST /assistant/mcp/` | MCP (JSON-RPC), read-only, when the feature is on |
 | `GET/POST /assistant/knowledge/`, `DELETE …/{id}/` | company documents (managers, admins) |

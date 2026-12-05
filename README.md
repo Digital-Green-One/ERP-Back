@@ -86,7 +86,7 @@ All settings come from `.env`:
 | `JWT_ACCESS_HOURS` / `JWT_REFRESH_DAYS` | `12` / `7` | Token lifetimes |
 | `AUTH_THROTTLE_RATE` | `20/min` | Login rate limit |
 | `AUTO_CUSTOMER_ALLOW_DUE` | `False` | Let customers auto-created on a sales order buy on due before a credit limit is set |
-| `ANTHROPIC_API_KEY` | *(empty)* | The AI assistant's key. Empty = the Assistant page says it is not set up; nothing else is affected. Also `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX` (needs `bubblewrap` for analysis), and more: see [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md) |
+| `ASSISTANT_PROVIDER` + the provider's key (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, `OLLAMA_BASE_URL`, …) | `anthropic` | Which model service the AI assistant uses (Claude, OpenRouter, Gemini, OpenAI, Groq, a local Ollama or any OpenAI-style server). Not set up = the Assistant page says so; nothing else is affected. Also `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX` (needs `bubblewrap` for analysis), and more: see [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md) |
 | `ERP_<SERVICE>_URL` | *(empty = same host)* | Where a service lives once split out (`AUTH`, `FINANCE`, `HRM`, `SCM`, `REPORTING`, `AI`) |
 
 Per-company configuration (which modules and features are on, and their settings) is not in `.env`: it lives in the

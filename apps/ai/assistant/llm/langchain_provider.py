@@ -55,6 +55,10 @@ class LangChainLLM:
         self.model = getattr(model, 'model_name', None) or getattr(model, 'model', '') or 'langchain'
 
     @classmethod
+    def model_name(cls) -> str:
+        return settings.ASSISTANT_LANGCHAIN_MODEL
+
+    @classmethod
     def configured(cls) -> bool:
         return bool(settings.ASSISTANT_LANGCHAIN_MODEL) and installed()
 

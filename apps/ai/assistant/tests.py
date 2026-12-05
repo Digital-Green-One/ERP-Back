@@ -1272,3 +1272,269 @@ class LangChainProviderTests(AssistantTestCase):
             self.assertFalse(llm_module.configured())
             with self.assertRaises(llm_module.LLMNotConfigured):
                 llm_module.get_llm()
+
+
+# ───────────────────────────────────── OpenRouter, Google, Ollama … (OpenAI-style) ─────────────────────────────────────
+
+import threading  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+
+from .llm import openai_compat  # noqa: E402
+
+
+class FakeOpenAIServer:
+    """A real local HTTP server that answers like an OpenAI-style /chat/completions endpoint, and records every request.
+    Each reply is ('sse', [chunk dicts]) or ('status', code, body dict)."""
+
+    def __init__(self, *replies):
+        self.requests, self.replies = [], list(replies)
+        outer = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
+                outer.requests.append({'path': self.path, 'headers': {k.lower(): v for k, v in self.headers.items()}, 'body': body})
+                reply = outer.replies.pop(0)
+                if reply[0] == 'status':
+                    payload = json.dumps(reply[2]).encode()
+                    self.send_response(reply[1])
+                    self.send_header('Content-Type', 'application/json')
+                    self.send_header('Content-Length', str(len(payload)))
+                    self.end_headers()
+                    self.wfile.write(payload)
+                    return
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/event-stream')
+                self.end_headers()
+                self.wfile.write(b': keep-alive comment\n\n')
+                for chunk in reply[1]:
+                    self.wfile.write(f'data: {json.dumps(chunk)}\n\n'.encode())
+                self.wfile.write(b'data: [DONE]\n\n')
+
+            def log_message(self, *args):
+                pass
+
+        self.httpd = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+
+    @property
+    def url(self):
+        return f'http://127.0.0.1:{self.httpd.server_address[1]}/v1'
+
+    def close(self):
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+USAGE = {'choices': [], 'usage': {'prompt_tokens': 11, 'completion_tokens': 5, 'prompt_tokens_details': {'cached_tokens': 4}}}
+
+
+def sse_text(*pieces):
+    return ('sse', [{'choices': [{'delta': {'content': p}}]} for p in pieces] + [USAGE])
+
+
+def sse_call(name, arguments, call_id='call_1', pieces=3):
+    text = json.dumps(arguments)
+    step = max(1, len(text) // pieces)
+    parts = [text[i:i + step] for i in range(0, len(text), step)]
+    first = {'choices': [{'delta': {'tool_calls': [{'index': 0, 'id': call_id, 'type': 'function',
+                                                    'function': {'name': name, 'arguments': ''}}]}}]}
+    rest = [{'choices': [{'delta': {'tool_calls': [{'index': 0, 'function': {'arguments': p}}]}}]} for p in parts]
+    return ('sse', [first, *rest, USAGE])
+
+
+class OpenAIStyleProviderTests(TestCase):
+    """The provider itself, against a real local server (no mocking of the HTTP layer)."""
+
+    def setUp(self):
+        self.servers = []
+        self.addCleanup(lambda: [s.close() for s in self.servers])
+
+    def server(self, *replies):
+        s = FakeOpenAIServer(*replies)
+        self.servers.append(s)
+        return s
+
+    def stream(self, provider='openrouter', tools=None, messages=None, **overrides):
+        from . import llm as llm_module
+        with override_settings(ASSISTANT_PROVIDER=provider, **overrides):
+            model = llm_module.get_llm()
+            return list(model.stream(system='Be brief.', tools=tools or [],
+                                     messages=messages or [{'role': 'user', 'content': [{'type': 'text', 'text': 'hi'}]}]))
+
+    def test_openrouter_streams_text_with_usage_and_sends_the_right_request(self):
+        server = self.server(sse_text('Hello ', 'there.'))
+        events = self.stream('openrouter', OPENROUTER_API_KEY='sk-or-1', OPENROUTER_BASE_URL=server.url,
+                             ASSISTANT_MODEL='google/gemini-2.0-flash-001')
+        self.assertEqual([e for e in events if e[0] == 'text'], [('text', 'Hello '), ('text', 'there.')])
+        kind, final = events[-1]
+        self.assertEqual((kind, final['stop_reason']), ('final', 'end_turn'))
+        self.assertEqual(final['content'], [{'type': 'text', 'text': 'Hello there.'}])
+        self.assertEqual(final['usage'], {'input_tokens': 11, 'output_tokens': 5, 'cached_tokens': 4})
+        request = server.requests[0]
+        self.assertEqual(request['path'], '/v1/chat/completions')
+        self.assertEqual(request['headers']['authorization'], 'Bearer sk-or-1')
+        self.assertEqual(request['headers']['x-title'], 'ERP Unified')                # OpenRouter's app name header
+        body = request['body']
+        self.assertEqual((body['model'], body['stream'], body['stream_options']), ('google/gemini-2.0-flash-001', True, {'include_usage': True}))
+        self.assertEqual(body['messages'][0], {'role': 'system', 'content': 'Be brief.'})
+        self.assertNotIn('tools', body)                                               # none offered, none sent
+
+    def test_a_tool_call_arriving_in_fragments_is_put_together(self):
+        server = self.server(sse_call('get_customer_dues', {'customer_type': 'retail'}))
+        tools = [toolbox.BY_NAME['get_customer_dues'].definition()]
+        events = self.stream('google', tools, GEMINI_API_KEY='g-key', GOOGLE_BASE_URL=server.url, ASSISTANT_MODEL='gemini-2.0-flash')
+        _, final = events[-1]
+        self.assertEqual(final['stop_reason'], 'tool_use')
+        self.assertEqual(final['content'], [{'type': 'tool_use', 'id': 'call_1', 'name': 'get_customer_dues',
+                                             'input': {'customer_type': 'retail'}}])
+        sent = server.requests[0]
+        self.assertEqual(sent['headers']['authorization'], 'Bearer g-key')            # GEMINI_API_KEY works for google
+        self.assertEqual(sent['body']['tools'][0]['function']['name'], 'get_customer_dues')
+        self.assertIn('properties', sent['body']['tools'][0]['function']['parameters'])
+
+    def test_quirks_of_other_servers_are_tolerated(self):
+        # no index, no id on the second piece, and arguments sent as an object (some local servers)
+        no_index = ('sse', [
+            {'choices': [{'delta': {'tool_calls': [{'id': 'a', 'function': {'name': 'list_warehouses', 'arguments': '{"pa'}}]}}]},
+            {'choices': [{'delta': {'tool_calls': [{'function': {'arguments': 'ge": 2}'}}]}}]},
+            {'choices': [{'delta': {'tool_calls': [{'id': 'b', 'function': {'name': 'get_cash_balances', 'arguments': {'x': 1}}}]}}]}])
+        server = self.server(no_index)
+        _, final = self.stream('ollama', OLLAMA_BASE_URL=server.url, ASSISTANT_MODEL='llama3.1')[-1]
+        self.assertEqual([(b['id'], b['name'], b['input']) for b in final['content']],
+                         [('a', 'list_warehouses', {'page': 2}), ('b', 'get_cash_balances', {'x': 1})])
+
+    def test_broken_arguments_become_an_empty_input_not_a_crash_and_a_missing_id_is_made_up(self):
+        server = self.server(('sse', [{'choices': [{'delta': {'tool_calls': [
+            {'index': 0, 'function': {'name': 'list_warehouses', 'arguments': '{"broken'}}]}}]}]))
+        _, final = self.stream('ollama', OLLAMA_BASE_URL=server.url, ASSISTANT_MODEL='m')[-1]
+        self.assertEqual(final['content'], [{'type': 'tool_use', 'id': 'call_0', 'name': 'list_warehouses', 'input': {}}])
+
+    def test_our_messages_become_openai_messages(self):
+        converted = openai_compat.to_openai('S', [
+            {'role': 'user', 'content': [{'type': 'text', 'text': 'who owes?'}]},
+            {'role': 'assistant', 'content': [{'type': 'text', 'text': 'Checking.'},
+                                              {'type': 'tool_use', 'id': 't1', 'name': 'get_customer_dues', 'input': {'a': 1}}]},
+            {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': '<erp_data>{}</erp_data>'}]},
+            {'role': 'user', 'content': [{'type': 'text', 'text': 'and cash?'}]},
+        ])
+        self.assertEqual([m['role'] for m in converted], ['system', 'user', 'assistant', 'tool', 'user'])
+        self.assertEqual(converted[2]['tool_calls'][0], {'id': 't1', 'type': 'function',
+                                                         'function': {'name': 'get_customer_dues', 'arguments': '{"a": 1}'}})
+        self.assertEqual((converted[3]['tool_call_id'], converted[3]['content']), ('t1', '<erp_data>{}</erp_data>'))
+        silent = openai_compat.to_openai('S', [{'role': 'assistant', 'content': [
+            {'type': 'tool_use', 'id': 'x', 'name': 'n', 'input': {}}]}])
+        self.assertIsNone(silent[1]['content'])                                          # a call with no words
+
+    def test_ollama_needs_no_key_and_a_custom_server_needs_an_address(self):
+        server = self.server(sse_text('local answer'))
+        events = self.stream('ollama', OLLAMA_BASE_URL=server.url, ASSISTANT_MODEL='llama3.1')
+        self.assertNotIn('authorization', server.requests[0]['headers'])                 # no key, none sent
+        self.assertEqual(events[-1][1]['content'][0]['text'], 'local answer')
+        custom = self.server(sse_text('custom'))
+        self.stream('openai_compatible', ASSISTANT_BASE_URL=custom.url, ASSISTANT_API_KEY='k', ASSISTANT_MODEL='x')
+        self.assertEqual(custom.requests[0]['headers']['authorization'], 'Bearer k')
+
+    def test_what_makes_a_provider_configured(self):
+        from . import llm as llm_module
+        cases = [
+            ('openrouter', {'ASSISTANT_MODEL': 'm'}, False),                                    # no key
+            ('openrouter', {'ASSISTANT_MODEL': 'm', 'OPENROUTER_API_KEY': 'k'}, True),
+            ('openrouter', {'OPENROUTER_API_KEY': 'k', 'ASSISTANT_MODEL': ''}, False),          # no model
+            ('google', {'ASSISTANT_MODEL': 'm', 'GEMINI_API_KEY': 'k'}, True),
+            ('openai', {'ASSISTANT_MODEL': 'm', 'OPENAI_API_KEY': 'k'}, True),
+            ('groq', {'ASSISTANT_MODEL': 'm'}, False),
+            ('ollama', {'ASSISTANT_MODEL': 'm'}, True),                                         # default local address
+            ('ollama', {}, False),                                                              # but a model is needed
+            ('openai_compatible', {'ASSISTANT_MODEL': 'm'}, False),                             # no address
+            ('openai_compatible', {'ASSISTANT_MODEL': 'm', 'ASSISTANT_BASE_URL': 'http://x/v1'}, True),
+            ('anthropic', {'ANTHROPIC_API_KEY': 'k'}, True),                                    # its own default model
+        ]
+        blank = dict(ASSISTANT_MODEL='', ANTHROPIC_API_KEY='', OPENROUTER_API_KEY='', GOOGLE_API_KEY='', GEMINI_API_KEY='',
+                     OPENAI_API_KEY='', GROQ_API_KEY='', OLLAMA_BASE_URL='', ASSISTANT_BASE_URL='', ASSISTANT_API_KEY='')
+        for provider, extra, expected in cases:
+            with override_settings(ASSISTANT_PROVIDER=provider, **{**blank, **extra}):
+                self.assertEqual(llm_module.configured(), expected, (provider, extra))
+                if not expected:
+                    with self.assertRaises(llm_module.LLMNotConfigured):
+                        llm_module.get_llm()
+
+    def test_server_errors_become_clean_messages_without_the_providers_text(self):
+        for status, expected in ((401, 'key was refused'), (403, 'key was refused'), (404, "does not know the model 'm'"),
+                                 (429, 'busy'), (500, 'returned an error (500)')):
+            server = self.server(('status', status, {'error': {'message': 'SECRET-PROVIDER-DETAIL sk-leak'}}))
+            with self.assertRaises(LLMError) as caught:
+                self.stream('openrouter', OPENROUTER_API_KEY='k', OPENROUTER_BASE_URL=server.url, ASSISTANT_MODEL='m')
+            self.assertIn(expected, str(caught.exception), status)
+            self.assertNotIn('SECRET', str(caught.exception))
+
+    def test_an_unreachable_server_and_an_error_inside_the_stream(self):
+        dead = self.server()
+        url = dead.url
+        dead.close()
+        with self.assertRaises(LLMError) as caught:
+            self.stream('ollama', OLLAMA_BASE_URL=url, ASSISTANT_MODEL='m')
+        self.assertIn('could not reach', str(caught.exception))
+        broken = self.server(('sse', [{'choices': [{'delta': {'content': 'part'}}]}, {'error': {'message': 'SECRET overloaded'}}]))
+        with self.assertRaises(LLMError) as inner:
+            self.stream('ollama', OLLAMA_BASE_URL=broken.url, ASSISTANT_MODEL='m')
+        self.assertNotIn('SECRET', str(inner.exception))
+
+    def test_openai_names_the_length_limit_differently_from_the_others(self):
+        openai_server = self.server(sse_text('a'))
+        self.stream('openai', OPENAI_API_KEY='k', OPENAI_BASE_URL=openai_server.url, ASSISTANT_MODEL='gpt-4o-mini')
+        body = openai_server.requests[0]['body']
+        self.assertIn('max_completion_tokens', body)
+        self.assertNotIn('max_tokens', body)
+        other = self.server(sse_text('a'))
+        self.stream('ollama', OLLAMA_BASE_URL=other.url, ASSISTANT_MODEL='m')
+        self.assertIn('max_tokens', other.requests[0]['body'])
+
+    def test_the_usage_option_can_be_switched_off_for_a_server_that_rejects_it(self):
+        server = self.server(sse_text('ok'))
+        self.stream('ollama', OLLAMA_BASE_URL=server.url, ASSISTANT_MODEL='m', ASSISTANT_STREAM_USAGE=False)
+        self.assertNotIn('stream_options', server.requests[0]['body'])
+
+
+class OpenAIStyleChatTests(AssistantTestCase):
+
+    def run_chat(self, server, provider, **settings_):
+        mock.patch.stopall()
+        with override_settings(ASSISTANT_PROVIDER=provider, ASSISTANT_MODEL='some/model', **settings_):
+            return read(api(self.admin).post('/api/v1/assistant/chat/', {'message': 'who owes?'}, format='json'))
+
+    def test_a_whole_chat_with_tools_runs_on_openrouter(self):
+        server = FakeOpenAIServer(sse_call('get_customer_dues', {}), sse_text('Customer C1 ', 'owes 200.'))
+        self.addCleanup(server.close)
+        events = self.run_chat(server, 'openrouter', OPENROUTER_API_KEY='k', OPENROUTER_BASE_URL=server.url)
+        self.assertEqual(events[-1]['type'], 'done')
+        self.assertIn('Customer C1 owes 200.', text_of(events))
+        second = server.requests[1]['body']['messages']
+        self.assertEqual([m['role'] for m in second], ['system', 'user', 'assistant', 'tool'])   # the tool result went back
+        self.assertEqual(second[2]['tool_calls'][0]['function']['name'], 'get_customer_dues')
+        self.assertEqual(second[3]['tool_call_id'], 'call_1')
+        self.assertEqual(unwrap(second[3]['content'])['customers_with_due'], 1)                 # the real ERP data
+        self.assertIn(current_organization().name, second[0]['content'])
+        trace = TurnTrace.objects.get()
+        self.assertEqual((trace.model, trace.input_tokens, trace.output_tokens), ('some/model', 22, 10))
+
+    def test_a_change_still_waits_for_approval_on_any_provider(self):
+        args = {'category_id': str(self.rent.id), 'amount': '5.00', 'method': 'cash'}
+        server = FakeOpenAIServer(sse_call('record_expense', args), sse_text('Recorded.'))
+        self.addCleanup(server.close)
+        events = self.run_chat(server, 'ollama', OLLAMA_BASE_URL=server.url)
+        self.assertEqual(events[-1]['type'], 'approval')
+        self.assertEqual(Expense.objects.count(), 0)
+        with override_settings(ASSISTANT_PROVIDER='ollama', ASSISTANT_MODEL='some/model', OLLAMA_BASE_URL=server.url):
+            read(api(self.admin).post('/api/v1/assistant/chat/resume/', {
+                'conversation_id': str(Conversation.objects.get().id), 'approved': True}, format='json'))
+        self.assertEqual(Expense.objects.get().amount, D('5.00'))
+
+    def test_status_names_the_provider_and_model_but_never_a_key(self):
+        with override_settings(ASSISTANT_PROVIDER='openrouter', ASSISTANT_MODEL='google/gemini-2.0-flash-001',
+                               OPENROUTER_API_KEY='sk-or-secret'):
+            body = api(self.admin).get('/api/v1/assistant/status/').data
+        self.assertEqual((body['provider'], body['model'], body['configured']), ('openrouter', 'google/gemini-2.0-flash-001', True))
+        self.assertNotIn('secret', json.dumps(body))
+        with override_settings(ASSISTANT_PROVIDER='anthropic', ASSISTANT_MODEL=''):
+            self.assertEqual(api(self.admin).get('/api/v1/assistant/status/').data['model'], 'claude-sonnet-5-5')
