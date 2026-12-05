@@ -3,8 +3,9 @@
 The assistant answers questions about the company's own data ("which customers owe us money?", "cash balances", "who is
 late today?") and can **propose** a few changes that the user must approve. It is **part of this project**: one more
 app (`apps/ai/assistant`), the same server, the same database, the same login, a page called **Assistant** in the same
-frontend. There is no second service to run. The only outside dependency is the AI provider's API (Anthropic), reached
-with a key you set on the server.
+frontend. There is no second service to run. The only outside dependency is the AI provider's API (Anthropic by default, or
+any other: see [Model providers](#model-providers)), reached with a key you set on the server. Optionally it also speaks MCP
+both ways: see [MCP.md](MCP.md).
 
 ## How it works
 
@@ -141,7 +142,7 @@ Things to know before choosing:
 | Assistant usage limits | 10 per minute, 300 per day per person | questions allowed (0 = unlimited) |
 | MCP access | **off** | lets an MCP client read ERP data with the user's own token |
 | Company documents | **off** | search documents an administrator uploads |
-| External tools (MCP servers) | **off** | the assistant may use the tools of other MCP servers, each switched on by an administrator ([below](#using-other-mcp-servers-connections)) |
+| External tools (MCP servers) | **off** | the assistant may use the tools of other MCP servers, each switched on by an administrator ([MCP.md](MCP.md)) |
 
 Server settings (`.env`): `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, the provider's key (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, …), `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX`,
 `ASSISTANT_SANDBOX_TIMEOUT_SECONDS`, `ASSISTANT_SANDBOX_MEMORY_MB`, `ASSISTANT_ANALYSIS_MAX_ROWS`, `ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS`.
@@ -197,51 +198,15 @@ One structured log line per turn goes to the `erp.assistant` logger.
 OpenTelemetry is optional: the code emits spans for the turn, each model call and each tool call (attributes only). Install
 `opentelemetry-sdk` and an exporter (`requirements-optional.txt`) and set the standard `OTEL_*` variables; without them the calls do nothing.
 
-## MCP (optional)
+## MCP, both ways (optional)
 
-`POST /api/v1/assistant/mcp/` speaks MCP (JSON-RPC: `initialize`, `tools/list`, `tools/call`, `ping`) so Claude Desktop, Claude Code or
-any MCP client can read ERP data. Switch the **MCP access** feature on first. It uses the same login and rules as the chat (staff only,
-the module switch, the user's permissions, only the tools the user is offered), with two differences on purpose: **read tools only**
-(an MCP client runs a tool at once, so there is no approval step; changes and the sandbox stay chat-only) and tool results are marked as data.
-Each tool call appears in the usage report.
+The assistant speaks MCP in both directions, each behind its own feature switch (both off by default):
 
-The client sends `Authorization: Bearer <access token>`. Access tokens last 12 hours (`JWT_ACCESS_HOURS`), so for now the client's
-token has to be refreshed by hand; a long-lived personal token is a sensible next step if you use this daily.
+- **As a server** (`POST /api/v1/assistant/mcp/`): Claude Desktop, Claude Code or any MCP client reads ERP data with the user's own token. Read tools only.
+- **As a client** (Assistant administration › External tools): the assistant uses the tools of other MCP servers an administrator connected, each tool
+  switched on separately and, unless a direct read, approved by the user per call.
 
-## Using other MCP servers (connections)
-
-The opposite of the section above: instead of other apps using our tools, the assistant uses the tools of **other** MCP servers (a
-documents server, a ticket system, a company gateway …). Switch the feature **External tools (MCP servers)** on, then in
-**Assistant administration › External tools** add a connection: a short **name**, the server's **https address**, and optionally
-the **name of a token variable** (see below). Press **Refresh tools** to read what the server offers, then choose for each tool what the assistant may do:
-
-| Choice | What happens |
-|---|---|
-| **Not use it** (every tool starts here) | the assistant never hears of it |
-| **Ask me first** | every call waits on an approval card showing the exact arguments, like a change in the ERP; nothing leaves the ERP until the user approves. Hidden when the company does not let the assistant propose changes |
-| **Run directly** | runs at once. For tools that only look things up. The server's own "read-only" label is shown next to a tool but is never trusted |
-
-Why it is built this way: a connected tool runs **outside the ERP's permissions and company filter**, and its answers are text written
-by someone else. ERP data, plus untrusted text, plus a tool that can send data out, is how data leaks, so what leaves is always the
-administrator's choice, tool by tool, and (unless marked as a direct read) the user's approval, call by call.
-
-What is enforced:
-- **No secret in the database.** The token is read from a server environment variable whose name must start with `MCP_TOKEN_`
-  (`MCP_TOKEN_DOCS=... in .env`), so a connection can never be pointed at another secret such as the Django key. The screen shows only
-  whether the variable is set. The user's own ERP token is never sent to a connected server.
-- **Careful transport** (`mcp/client/safety.py` and `transport.py`): https only; no private-network addresses (loopback, private, link-local such as the cloud
-  metadata address, reserved); the connection goes to the address that was checked; redirects are not followed; no credentials in the address;
-  a deadline (`ASSISTANT_MCP_TIMEOUT_SECONDS`, 15) and an answer size limit (`ASSISTANT_MCP_MAX_BYTES`, 1 MB); the server's error text is never passed on.
-  A server on your own network (or plain http) needs `ASSISTANT_MCP_ALLOW_PRIVATE=1`: say so in `.env` on purpose.
-- **Results are marked** `<external_data source="name">` (errors too), a closing tag inside them cannot end the wrapper, and the prompt says nothing inside is an instruction.
-- **Limits:** `ASSISTANT_MCP_MAX_CONNECTORS` (10) connections and `ASSISTANT_MCP_MAX_TOOLS` (20) switched-on tools per company (each tool is sent to the model with every question).
-- Tool names are `mcp_<connection>__<tool>`; they appear in the usage report like any tool, never with their content. Our own MCP server never re-offers them.
-
-What it speaks: MCP "Streamable HTTP" (2025-03-26), tools only (no resources or prompts), no token or a bearer token (no OAuth), remote servers
-only (no stdio: that would start programs on this server). Each call connects, runs and disconnects. Another way to reach a server
-(a local process, a queue) is one more class with the `Transport` interface's single `send` method, handed to `McpClient(transport=...)`: the protocol code does not change. Who may use the connected tools: everyone who
-may use the assistant (the administrator's per-tool choice is the gate), so connect only systems you would let every staff member reach through it.
-Managers need `python manage.py seed_access --reset` once to get the new `assistant.connectors.*` permissions (company admins have them already).
+Everything about both (set-up, rules, security, settings, troubleshooting, code map) is in **[MCP.md](MCP.md)**.
 
 ## Company documents (optional)
 

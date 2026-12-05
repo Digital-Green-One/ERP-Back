@@ -17,12 +17,12 @@ auth, scm, hrm, finance, reporting, ai. See [`docs/MODULARITY.md`](docs/MODULARI
 | **hrm** | HR (employees, attendance, leave), payroll (salary structures, runs, advances) |
 | **finance** | payments, money accounts, cash & bank, expenses, accounting (general ledger, trial balance, P&L, balance sheet) |
 | **reporting** | dashboard and reports |
-| **ai** | the AI assistant: ask questions about the company's data, propose changes for approval ([`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md)) |
+| **ai** | the AI assistant: ask questions about the company's data, propose changes for approval ([`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md)); speaks MCP as a server and as a client ([`docs/MCP.md`](docs/MCP.md)) |
 
 Docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/END_TO_END_FLOW.md`](docs/END_TO_END_FLOW.md) ·
 [`docs/MONEY_FLOW.md`](docs/MONEY_FLOW.md) · [`docs/CUSTOMER_RETURNS.md`](docs/CUSTOMER_RETURNS.md) ·
 [`docs/COLLECTION.md`](docs/COLLECTION.md) · [`docs/HRM_FLOW.md`](docs/HRM_FLOW.md) ·
-[`docs/MODULARITY.md`](docs/MODULARITY.md) · [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md) · example requests in [`api_tests/`](api_tests/README.md)
+[`docs/MODULARITY.md`](docs/MODULARITY.md) · [`docs/AI_ASSISTANT.md`](docs/AI_ASSISTANT.md) · [`docs/MCP.md`](docs/MCP.md) · example requests in [`api_tests/`](api_tests/README.md)
 
 ---
 
