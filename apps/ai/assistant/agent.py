@@ -137,9 +137,9 @@ class Assistant:
                 store.save(new)
                 yield {'type': 'done', 'thread_id': conversation_id}
                 return
-            writes = [c for c in calls if c['name'] in toolbox.WRITE_TOOL_NAMES and c['name'] in session.tools]
+            writes = [c for c in calls if c['name'] in session.tools and session.tools[c['name']].write]
             if writes:
-                store.save(new, hold=calls)
+                store.save(new, hold=calls, writes={c['name'] for c in writes})
                 yield {'type': 'approval', 'thread_id': conversation_id,
                        'calls': [{'id': c['id'], 'name': c['name'], 'args': c['input']} for c in writes]}
                 return
@@ -176,4 +176,4 @@ class Assistant:
         started = time.monotonic()
         text, is_error = toolbox.execute(tool, call['input'], self.gateway, session.context)
         self.trace.tool(call['name'], started, is_error)
-        return tool_result(call['id'], text, is_error)
+        return tool_result(call['id'], text, is_error, tool.remote)

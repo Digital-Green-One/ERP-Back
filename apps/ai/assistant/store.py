@@ -20,9 +20,10 @@ class ConversationStore:
         return list(self.conversation.actions.filter(message=last).order_by('position'))
 
     @transaction.atomic
-    def save(self, new: list[dict], hold: list[dict] | None = None) -> None:
+    def save(self, new: list[dict], hold: list[dict] | None = None, writes: frozenset | set = frozenset()) -> None:
         """Writes a finished piece of the conversation in one go. `hold` = the tool calls of the last (assistant)
-        message that now wait for the user: they are stored with their arguments, to be run only if approved."""
+        message that now wait for the user: they are stored with their arguments, to be run only if approved.
+        `writes` = the names among them that need the user's decision (changes, and connected tools set to ask)."""
         conversation = self.conversation
         conversation.save()                      # the title, and "last used"
         seq = conversation.messages.order_by('-seq').values_list('seq', flat=True).first() or 0
@@ -32,10 +33,8 @@ class ConversationStore:
             saved.append(Message.objects.create(conversation=conversation, seq=seq, role=message['role'],
                                                 content=message['content']))
         if hold:
-            from . import tools as toolbox          # which of the calls change data
-
             assistant = saved[-1]
             for position, call in enumerate(hold):
                 PendingAction.objects.create(
                     conversation=conversation, message=assistant, position=position, tool_use_id=call['id'],
-                    name=call['name'], args=call['input'], is_write=call['name'] in toolbox.WRITE_TOOL_NAMES)
+                    name=call['name'], args=call['input'], is_write=call['name'] in writes)

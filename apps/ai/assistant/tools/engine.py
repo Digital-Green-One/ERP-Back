@@ -35,6 +35,7 @@ from apps.core.system.middleware import modules_for_view
 from ..context import SessionContext
 from ..gateway import API_ROOT, GatewayError
 
+MAX_REMOTE_ARGS_CHARS = 20_000      # what the model may send to a connected server in one call
 MAX_ROWS = 25                       # rows of a list shown to the model; the rest is "has_more"
 METHODS = 'cash | bank_transfer | cheque | mobile_banking | card'
 _PLACEHOLDER = uuid.UUID(int=1)
@@ -68,9 +69,15 @@ class Tool:
     # custom (user, ctx, module_states) -> bool, when "its route's module is on and its permission is held" is not the
     # rule (the report tool: offered when the user may open at least one report)
     available: Callable | None = None
+    # a tool of a connected MCP server (tools/remote.py): its own JSON schema is used as it is, its arguments pass through
+    # as sent (the server checks them), and `remote` is the connector's name, so its results are marked as outside data
+    raw_schema: dict | None = None
+    remote: str = ''
 
     @property
     def write(self) -> bool:
+        """Needs the user's approval before it runs. (A remote tool the administrator did not mark read-only counts as
+        one: it is declared with method POST.)"""
         return self.method != 'GET'
 
     def requirements(self) -> tuple[tuple[str, ...], str | None]:
@@ -90,6 +97,8 @@ class Tool:
 
     def input_schema(self) -> dict:
         """The JSON schema the model sees for this tool's arguments."""
+        if self.raw_schema is not None:
+            return self.raw_schema
         properties, required = {}, []
         for p in self.all_params():
             if p.schema:
@@ -156,6 +165,10 @@ def _clean(tool: Tool, args: dict) -> dict:
     """Checks the model's arguments against the declaration (ids are ids: nothing else can reach a URL)."""
     if not isinstance(args, dict):
         raise ValueError('Arguments must be an object.')
+    if tool.raw_schema is not None:                 # a remote tool: its server defines and checks the arguments
+        if len(json.dumps(args, default=str)) > MAX_REMOTE_ARGS_CHARS:
+            raise ValueError('The arguments are too large.')
+        return args
     clean = {}
     for p in tool.all_params():
         value = args.get(p.name)

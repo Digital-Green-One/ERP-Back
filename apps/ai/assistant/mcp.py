@@ -25,8 +25,8 @@ PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600,
 
 
 def exposed(session) -> dict[str, toolbox.Tool]:
-    """The tools an MCP client gets: what this user is offered, minus everything that changes data or runs code."""
-    return {name: t for name, t in session.tools.items() if not t.write and name != 'analyze_data'}
+    """The tools an MCP client gets: what this user is offered, minus everything that changes data or runs code, and the tools of other connected MCP servers (not ours to re-offer)."""
+    return {name: t for name, t in session.tools.items() if not t.write and name != 'analyze_data' and not t.remote}
 
 
 def _error(request_id, code: int, message: str) -> dict:

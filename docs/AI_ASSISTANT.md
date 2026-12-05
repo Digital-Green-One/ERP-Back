@@ -46,12 +46,13 @@ with a key you set on the server.
 | `sandbox/` | where model-written SQL / Python runs: bubblewrap, never the server's own process |
 | `guardrails.py`, `observability.py` | the rate limit; the metadata-only trace of every turn (and optional OpenTelemetry spans) |
 | `mcp.py` | the tools as an MCP server (read-only) |
+| `mcp_client.py`, `tools/remote.py` | the opposite direction: the assistant using the tools of other MCP servers an administrator connected (strict transport; tools built from saved connections) |
 | `knowledge.py` | optional company documents: chunking and BM25 search |
 | `gateway.py` | the only way out: the ERP's own REST API, called as the user (`InProcessGateway`) |
 | `approvals.py` | approving or rejecting a proposed change (runs the stored arguments) |
 | `store.py` | the only code that reads or writes conversations and pending changes |
 | `history.py`, `prompt.py`, `context.py` | message blocks (what is resent, what the screen shows), the prompt text, the session context |
-| `models.py`, `manifest.py` | `Conversation`, `Message`, `PendingAction`, `TurnTrace`, `KnowledgeDocument`, `KnowledgeChunk`; the module, features and permission entities |
+| `models.py`, `manifest.py` | `Conversation`, `Message`, `PendingAction`, `TurnTrace`, `KnowledgeDocument`, `KnowledgeChunk`, `McpConnector`; the module, features and permission entities |
 
 The tool tables stay inside this app on purpose (not in the other apps' manifests): that keeps the `ai` service dependent on
 `auth` only, and they move with it if it is ever split out.
@@ -140,6 +141,7 @@ Things to know before choosing:
 | Assistant usage limits | 10 per minute, 300 per day per person | questions allowed (0 = unlimited) |
 | MCP access | **off** | lets an MCP client read ERP data with the user's own token |
 | Company documents | **off** | search documents an administrator uploads |
+| External tools (MCP servers) | **off** | the assistant may use the tools of other MCP servers, each switched on by an administrator ([below](#using-other-mcp-servers-connections)) |
 
 Server settings (`.env`): `ASSISTANT_PROVIDER`, `ASSISTANT_MODEL`, the provider's key (`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY`, …), `ASSISTANT_MAX_STEPS`, `ASSISTANT_SANDBOX`,
 `ASSISTANT_SANDBOX_TIMEOUT_SECONDS`, `ASSISTANT_SANDBOX_MEMORY_MB`, `ASSISTANT_ANALYSIS_MAX_ROWS`, `ASSISTANT_KNOWLEDGE_MAX_DOCUMENTS`.
@@ -206,6 +208,40 @@ Each tool call appears in the usage report.
 The client sends `Authorization: Bearer <access token>`. Access tokens last 12 hours (`JWT_ACCESS_HOURS`), so for now the client's
 token has to be refreshed by hand; a long-lived personal token is a sensible next step if you use this daily.
 
+## Using other MCP servers (connections)
+
+The opposite of the section above: instead of other apps using our tools, the assistant uses the tools of **other** MCP servers (a
+documents server, a ticket system, a company gateway …). Switch the feature **External tools (MCP servers)** on, then in
+**Assistant administration › External tools** add a connection: a short **name**, the server's **https address**, and optionally
+the **name of a token variable** (see below). Press **Refresh tools** to read what the server offers, then choose for each tool what the assistant may do:
+
+| Choice | What happens |
+|---|---|
+| **Not use it** (every tool starts here) | the assistant never hears of it |
+| **Ask me first** | every call waits on an approval card showing the exact arguments, like a change in the ERP; nothing leaves the ERP until the user approves. Hidden when the company does not let the assistant propose changes |
+| **Run directly** | runs at once. For tools that only look things up. The server's own "read-only" label is shown next to a tool but is never trusted |
+
+Why it is built this way: a connected tool runs **outside the ERP's permissions and company filter**, and its answers are text written
+by someone else. ERP data, plus untrusted text, plus a tool that can send data out, is how data leaks, so what leaves is always the
+administrator's choice, tool by tool, and (unless marked as a direct read) the user's approval, call by call.
+
+What is enforced:
+- **No secret in the database.** The token is read from a server environment variable whose name must start with `MCP_TOKEN_`
+  (`MCP_TOKEN_DOCS=... in .env`), so a connection can never be pointed at another secret such as the Django key. The screen shows only
+  whether the variable is set. The user's own ERP token is never sent to a connected server.
+- **Careful transport** (`mcp_client.py`): https only; no private-network addresses (loopback, private, link-local such as the cloud
+  metadata address, reserved); the connection goes to the address that was checked; redirects are not followed; no credentials in the address;
+  a deadline (`ASSISTANT_MCP_TIMEOUT_SECONDS`, 15) and an answer size limit (`ASSISTANT_MCP_MAX_BYTES`, 1 MB); the server's error text is never passed on.
+  A server on your own network (or plain http) needs `ASSISTANT_MCP_ALLOW_PRIVATE=1`: say so in `.env` on purpose.
+- **Results are marked** `<external_data source="name">` (errors too), a closing tag inside them cannot end the wrapper, and the prompt says nothing inside is an instruction.
+- **Limits:** `ASSISTANT_MCP_MAX_CONNECTORS` (10) connections and `ASSISTANT_MCP_MAX_TOOLS` (20) switched-on tools per company (each tool is sent to the model with every question).
+- Tool names are `mcp_<connection>__<tool>`; they appear in the usage report like any tool, never with their content. Our own MCP server never re-offers them.
+
+What it speaks: MCP "Streamable HTTP" (2025-03-26), tools only (no resources or prompts), no token or a bearer token (no OAuth), remote servers
+only (no stdio: that would start programs on this server). Each call connects, runs and disconnects. Who may use the connected tools: everyone who
+may use the assistant (the administrator's per-tool choice is the gate), so connect only systems you would let every staff member reach through it.
+Managers need `python manage.py seed_access --reset` once to get the new `assistant.connectors.*` permissions (company admins have them already).
+
 ## Company documents (optional)
 
 Switch on **Company documents**, then managers and admins upload policies and procedures (`POST /assistant/knowledge/` with
@@ -248,6 +284,7 @@ Not included: multi-agent routing and a LangGraph engine (see above), live-datab
 | `GET /assistant/usage/?days=30` | cost and activity of the company's assistant (managers, admins) |
 | `POST /assistant/mcp/` | MCP (JSON-RPC), read-only, when the feature is on |
 | `GET/POST /assistant/knowledge/`, `DELETE …/{id}/` | company documents (managers, admins) |
+| `GET/POST /assistant/connectors/`, `PATCH/DELETE …/{id}/`, `POST …/{id}/refresh/`, `PUT …/{id}/tools/` | connections to other MCP servers (managers, admins) |
 | `POST /assistant/chat/` `{message, conversation_id?}` | streams `tool` · `token` · `approval` · `done` · `error` events (`thread_id` = the conversation id) |
 | `POST /assistant/chat/resume/` `{conversation_id, approved}` | the user's decision on the proposed change; streams the rest |
 | `GET /assistant/conversations/`, `GET …/{id}/`, `DELETE …/{id}/` | the caller's own conversations; opening one returns its messages and any change waiting |
@@ -262,8 +299,9 @@ endpoints; reports need nothing, because `get_report` follows the report catalog
 
 `python manage.py test apps.ai` runs without a key: the model is a script. They check every tool against the real API,
 the permission / module / feature rules, that a change waits for approval and is made only after it (never on reject),
-that history stays valid for the model API, that the streamed part keeps the company scope, and that one user (or company)
-cannot reach another's conversation. No conversation with the real model is part of them.
+that history stays valid for the model API, that the streamed part keeps the company scope, that one user (or company)
+cannot reach another's conversation, and (for connections) the protocol client against a real local MCP server: handshake and session id, JSON and
+event-stream replies, refused tokens, redirects, timeouts, oversized answers, private addresses, and that an approval-mode tool waits. No conversation with the real model is part of them.
 
 ## Troubleshooting
 

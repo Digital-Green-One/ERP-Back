@@ -6,6 +6,7 @@ from . import views
 router = DefaultRouter()
 router.register('conversations', views.ConversationViewSet, basename='assistant-conversation')
 router.register('knowledge', views.KnowledgeViewSet, basename='assistant-knowledge')
+router.register('connectors', views.ConnectorViewSet, basename='assistant-connector')
 
 urlpatterns = [
     path('status/', views.StatusView.as_view(), name='assistant-status'),

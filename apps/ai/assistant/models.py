@@ -103,3 +103,28 @@ class KnowledgeChunk(TenantModel):
 
     class Meta(TenantModel.Meta):
         ordering = ['document_id', 'position']
+
+
+class McpConnector(TenantModel):
+    """Another MCP server whose tools the assistant may use in this company (optional feature `assistant.mcp_client`).
+
+    No secret is stored: `token_env` is the NAME of an environment variable on the server (it must start with MCP_TOKEN_,
+    so a connector can never be pointed at another secret such as the Django key), and the token is read from it when a
+    call is made. `tools` is what the server offered when an administrator last pressed Refresh, each with the mode the
+    administrator chose: off (not offered, the default), ask (every call waits for the user's approval) or read (runs at
+    once). The server's own claim that a tool is read-only is shown but never trusted."""
+    name = models.CharField(max_length=24)                          # lowercase slug; it is part of every tool name
+    url = models.CharField(max_length=500)
+    token_env = models.CharField(max_length=80, blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    tools = models.JSONField(default=list, blank=True)              # [{name, description, input_schema, read_only_hint, mode}]
+    checked_at = models.DateTimeField(null=True, blank=True)
+    last_error = models.CharField(max_length=200, blank=True, default='')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name='+')
+
+    class Meta(TenantModel.Meta):
+        ordering = ['name']
+        constraints = [models.UniqueConstraint(fields=['organization', 'name'], name='assistant_connector_name_per_company')]
+
+    def __str__(self):
+        return self.name

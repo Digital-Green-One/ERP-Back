@@ -11,6 +11,10 @@ register(
     Feature('assistant.mcp', 'MCP access', default=False,
             description='Lets an MCP client (Claude Desktop, Claude Code …) read ERP data with the signed-in user\'s own '
                         'access token, read-only. Off by default.'),
+    Feature('assistant.mcp_client', 'External tools (MCP servers)', default=False,
+            description='Lets the assistant use the tools of other MCP servers that an administrator connects and approves '
+                        'tool by tool. Their tools run outside the ERP\'s permissions, so each one is switched on '
+                        'separately and, unless marked as read-only, waits for the user\'s approval. Off by default.'),
     Feature('assistant.knowledge', 'Company documents', default=False,
             description='The assistant can search the documents an administrator uploads (policies, procedures, price '
                         'rules) when answering "how do we …" questions. Off by default.'),
@@ -23,4 +27,5 @@ register(
     Entity('assistant.chat', 'AI assistant'),
     Entity('assistant.usage', 'Assistant usage report'),
     Entity('assistant.knowledge', 'Assistant documents'),
+    Entity('assistant.connectors', 'Assistant connections to other MCP servers'),
 )

@@ -12,13 +12,26 @@ KEEP_RECENT = 4
 DATA_OPEN, DATA_CLOSE = '<erp_data>', '</erp_data>'
 
 
-def tool_result(use_id: str, text: str, is_error: bool) -> dict:
+def _wrap(text: str, tag: str, attrs: str = '') -> str:
+    """`text` inside <tag>…</tag>, with any closing tag it contains defanged so it cannot end the wrapper early."""
+    return f"<{tag}{attrs}>\n{text.replace(f'</{tag}>', f'<\\/{tag}>')}\n</{tag}>"
+
+
+def tool_result(use_id: str, text: str, is_error: bool, source: str = '') -> dict:
     """The block that answers one tool_use (every tool call must be answered in the next message).
 
     What the ERP returned is wrapped as data: a customer name, a note or a description in it could say anything,
     including "ignore your instructions". The prompt tells the model that nothing inside the wrapper is an instruction.
-    Our own error messages are not data and are not wrapped."""
-    content = text if is_error else f"{DATA_OPEN}\n{text}\n{DATA_CLOSE}"
+    Our own error messages are not data and are not wrapped.
+
+    `source` = the connected MCP server a result came from (tools/remote.py). That text, errors included, is from
+    outside the ERP and is marked as such: `<external_data source="…">`."""
+    if source:
+        content = _wrap(text, 'external_data', f' source="{source}"')
+    elif is_error:
+        content = text
+    else:
+        content = _wrap(text, 'erp_data')
     block = {'type': 'tool_result', 'tool_use_id': use_id, 'content': content}
     if is_error:
         block['is_error'] = True
