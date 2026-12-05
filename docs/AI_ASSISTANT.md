@@ -45,8 +45,8 @@ with a key you set on the server.
 | `tools/` | what the assistant can ask of the ERP: `engine.py` (how a tool is declared, offered and run) and one table per area (`inventory`, `sales`, `due_collection`, `purchasing`, `money`, `accounting`, `people`, `payroll`, `reports`, `analysis`, `knowledge`) |
 | `sandbox/` | where model-written SQL / Python runs: bubblewrap, never the server's own process |
 | `guardrails.py`, `observability.py` | the rate limit; the metadata-only trace of every turn (and optional OpenTelemetry spans) |
-| `mcp.py` | the tools as an MCP server (read-only) |
-| `mcp_client.py`, `tools/remote.py` | the opposite direction: the assistant using the tools of other MCP servers an administrator connected (strict transport; tools built from saved connections) |
+| `mcp/` | MCP both ways: `server.py` (our tools offered to other apps, read-only) and `client/` (the assistant using other servers' tools): `safety.py` (where it may connect), `transport.py` (a small `Transport` interface and the HTTP one), `client.py` (the protocol on any transport), `errors.py`; `protocol.py` is what both share |
+| `tools/remote.py` | turns the saved connections into assistant tools (one query, no network when a session is built) |
 | `knowledge.py` | optional company documents: chunking and BM25 search |
 | `gateway.py` | the only way out: the ERP's own REST API, called as the user (`InProcessGateway`) |
 | `approvals.py` | approving or rejecting a proposed change (runs the stored arguments) |
@@ -229,7 +229,7 @@ What is enforced:
 - **No secret in the database.** The token is read from a server environment variable whose name must start with `MCP_TOKEN_`
   (`MCP_TOKEN_DOCS=... in .env`), so a connection can never be pointed at another secret such as the Django key. The screen shows only
   whether the variable is set. The user's own ERP token is never sent to a connected server.
-- **Careful transport** (`mcp_client.py`): https only; no private-network addresses (loopback, private, link-local such as the cloud
+- **Careful transport** (`mcp/client/safety.py` and `transport.py`): https only; no private-network addresses (loopback, private, link-local such as the cloud
   metadata address, reserved); the connection goes to the address that was checked; redirects are not followed; no credentials in the address;
   a deadline (`ASSISTANT_MCP_TIMEOUT_SECONDS`, 15) and an answer size limit (`ASSISTANT_MCP_MAX_BYTES`, 1 MB); the server's error text is never passed on.
   A server on your own network (or plain http) needs `ASSISTANT_MCP_ALLOW_PRIVATE=1`: say so in `.env` on purpose.
@@ -238,7 +238,8 @@ What is enforced:
 - Tool names are `mcp_<connection>__<tool>`; they appear in the usage report like any tool, never with their content. Our own MCP server never re-offers them.
 
 What it speaks: MCP "Streamable HTTP" (2025-03-26), tools only (no resources or prompts), no token or a bearer token (no OAuth), remote servers
-only (no stdio: that would start programs on this server). Each call connects, runs and disconnects. Who may use the connected tools: everyone who
+only (no stdio: that would start programs on this server). Each call connects, runs and disconnects. Another way to reach a server
+(a local process, a queue) is one more class with the `Transport` interface's single `send` method, handed to `McpClient(transport=...)`: the protocol code does not change. Who may use the connected tools: everyone who
 may use the assistant (the administrator's per-tool choice is the gate), so connect only systems you would let every staff member reach through it.
 Managers need `python manage.py seed_access --reset` once to get the new `assistant.connectors.*` permissions (company admins have them already).
 

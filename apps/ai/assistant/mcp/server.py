@@ -10,18 +10,16 @@ company (session.py), and each call goes through the ERP's own API as the user. 
 - **off by default**, switched on per company (feature `assistant.mcp`).
 
 No `mcp` package is needed: the three methods a tools server needs are small. This module is the protocol only
-(no HTTP, no Django request); views.py is the endpoint.
+(no HTTP, no Django request); views.py is the endpoint. The opposite direction (using other servers) is mcp/client/.
 """
 import time
 from typing import Any, Callable
 
-from . import tools as toolbox
-from .history import DATA_CLOSE, DATA_OPEN
+from .. import tools as toolbox
+from ..history import mark_as_data
+from .protocol import INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PROTOCOL_VERSION
 
-PROTOCOL_VERSION = '2025-03-26'
 SERVER_INFO = {'name': 'erp-unified', 'version': '1.0'}
-
-PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS = -32700, -32600, -32601, -32602
 
 
 def exposed(session) -> dict[str, toolbox.Tool]:
@@ -63,6 +61,6 @@ def handle(message: Any, session, gateway, on_tool: Callable[[str, float, bool],
         if on_tool:
             on_tool(tool.name, started, is_error)
         if not is_error:
-            text = f"{DATA_OPEN}\n{text}\n{DATA_CLOSE}"          # data, not instructions: same marking as in the chat
+            text = mark_as_data(text)                                # data, not instructions: the same marking as in the chat
         return {'jsonrpc': '2.0', 'id': request_id, 'result': {'content': [{'type': 'text', 'text': text}], 'isError': is_error}}
     return _error(request_id, METHOD_NOT_FOUND, f"Method '{method}' is not supported.")

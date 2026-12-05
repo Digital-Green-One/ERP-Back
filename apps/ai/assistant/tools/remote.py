@@ -25,7 +25,7 @@ from django.conf import settings
 from apps.core.system.services import feature_enabled
 
 from ..context import SessionContext
-from ..mcp_client import McpClient, McpError, check_url_shape
+from ..mcp.client import McpClient, McpError, check_url_shape
 from . import engine
 from .engine import Tool
 

@@ -22,7 +22,7 @@ from . import knowledge, mcp, sandbox
 from .agent import Assistant
 from .history import ui_messages
 from .gateway import InProcessGateway
-from .mcp_client import McpClient, McpError
+from .mcp.client import McpClient, McpError
 from .models import Conversation, KnowledgeDocument, McpConnector, TurnTrace
 from .observability import Trace
 from .session import Session

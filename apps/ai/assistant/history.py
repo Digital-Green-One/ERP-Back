@@ -17,6 +17,11 @@ def _wrap(text: str, tag: str, attrs: str = '') -> str:
     return f"<{tag}{attrs}>\n{text.replace(f'</{tag}>', f'<\\/{tag}>')}\n</{tag}>"
 
 
+def mark_as_data(text: str) -> str:
+    """What the ERP returned, marked as data (see tool_result). The MCP server uses it too."""
+    return _wrap(text, 'erp_data')
+
+
 def tool_result(use_id: str, text: str, is_error: bool, source: str = '') -> dict:
     """The block that answers one tool_use (every tool call must be answered in the next message).
 
@@ -31,7 +36,7 @@ def tool_result(use_id: str, text: str, is_error: bool, source: str = '') -> dic
     elif is_error:
         content = text
     else:
-        content = _wrap(text, 'erp_data')
+        content = mark_as_data(text)
     block = {'type': 'tool_result', 'tool_use_id': use_id, 'content': content}
     if is_error:
         block['is_error'] = True

@@ -205,7 +205,7 @@ ASSISTANT_SANDBOX_PYTHON = os.getenv('ASSISTANT_SANDBOX_PYTHON', '/usr/bin/pytho
 ASSISTANT_SANDBOX_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_SANDBOX_TIMEOUT_SECONDS', '10'))
 ASSISTANT_SANDBOX_MEMORY_MB = int(os.getenv('ASSISTANT_SANDBOX_MEMORY_MB', '512'))
 ASSISTANT_ANALYSIS_MAX_ROWS = int(os.getenv('ASSISTANT_ANALYSIS_MAX_ROWS', '5000'))     # rows loaded per source
-# Connections to other MCP servers (apps/ai/assistant/mcp_client.py)
+# Connections to other MCP servers (apps/ai/assistant/mcp/client/)
 ASSISTANT_MCP_ALLOW_PRIVATE = os.getenv('ASSISTANT_MCP_ALLOW_PRIVATE', '0') == '1'   # 1 = private-network addresses and plain http allowed
 ASSISTANT_MCP_TIMEOUT_SECONDS = float(os.getenv('ASSISTANT_MCP_TIMEOUT_SECONDS', '15'))   # for one whole operation
 ASSISTANT_MCP_MAX_BYTES = int(os.getenv('ASSISTANT_MCP_MAX_BYTES', '1000000'))        # largest answer accepted

@@ -1623,7 +1623,7 @@ class NotAProvider:
 import socket  # noqa: E402
 
 from . import history  # noqa: E402
-from .mcp_client import MAX_RESULT_CHARS, McpClient, McpError, check_url_shape, resolve  # noqa: E402
+from .mcp.client import MAX_RESULT_CHARS, McpClient, McpError, check_url_shape, resolve  # noqa: E402
 from .models import McpConnector  # noqa: E402
 from .session import Session  # noqa: E402
 
@@ -2006,3 +2006,63 @@ class ConnectorSafetyTests(AssistantTestCase):
         refreshed = api(self.admin).post(f"/api/v1/assistant/connectors/{row.data['id']}/refresh/")
         self.assertEqual(refreshed.status_code, 400)
         self.assertIn('private network', refreshed.data['error'])
+
+
+class ScriptedTransport:
+    """A stand-in for HTTP: answers each message from a function and records what the client sent. No network."""
+
+    def __init__(self, answer):
+        self.answer, self.sent = answer, []
+
+    def send(self, payload, *, expect_id, headers):
+        self.sent.append((payload, dict(headers)))
+        if expect_id is None:
+            return None, {}
+        result, received = self.answer(payload)
+        return {'jsonrpc': '2.0', 'id': payload['id'], **result}, received
+
+
+class McpProtocolTests(TestCase):
+    """The protocol on its own: the client works over any transport, so a second way to reach a server needs no change to it."""
+
+    def test_the_handshake_negotiates_the_version_and_echoes_the_session_id(self):
+        def answer(payload):
+            if payload['method'] == 'initialize':
+                return {'result': {'protocolVersion': '2099-01-01'}}, {'mcp-session-id': 'abc'}
+            return {'result': {'tools': [ECHO]}}, {}
+        transport = ScriptedTransport(answer)
+        tools = McpClient('https://unused.example/mcp', transport=transport).list_tools()
+        self.assertEqual([t['name'] for t in tools], ['echo'])
+        self.assertEqual([p['method'] for p, _ in transport.sent], ['initialize', 'notifications/initialized', 'tools/list'])
+        self.assertEqual(transport.sent[0][1], {'MCP-Protocol-Version': '2025-03-26'})                 # ours, before it is negotiated
+        self.assertEqual(transport.sent[2][1], {'MCP-Protocol-Version': '2099-01-01', 'Mcp-Session-Id': 'abc'})
+
+    def test_a_server_error_becomes_our_message_and_pages_are_followed(self):
+        pages = iter([{'result': {'tools': [ECHO], 'nextCursor': 'p2'}}, {'result': {'tools': [SEND]}}])
+
+        def paged(payload):
+            return ({'result': {}} if payload['method'] == 'initialize' else next(pages)), {}
+        self.assertEqual([t['name'] for t in McpClient('x', transport=ScriptedTransport(paged)).list_tools()], ['echo', 'send_note'])
+
+        def failing(payload):
+            return ({'result': {}} if payload['method'] == 'initialize'
+                    else {'error': {'code': -32601, 'message': 'SECRET INTERNALS'}}), {}
+        with self.assertRaises(McpError) as caught:
+            McpClient('x', transport=ScriptedTransport(failing)).call_tool('echo', {})
+        self.assertIn('-32601', str(caught.exception))
+        self.assertNotIn('SECRET INTERNALS', str(caught.exception))
+
+    def test_structured_results_and_the_package_layout(self):
+        def answer(payload):
+            if payload['method'] == 'initialize':
+                return {'result': {}}, {}
+            return {'result': {'structuredContent': {'rows': 3}}}, {}
+        self.assertEqual(McpClient('x', transport=ScriptedTransport(answer)).call_tool('count', {}), ('{"rows": 3}', False))
+        # one direction does not need the other: the client imports nothing of the server or the ERP's tools
+        import importlib
+        import inspect
+        import re
+        for name in ('client', 'transport', 'safety', 'errors'):
+            source = inspect.getsource(importlib.import_module(f'apps.ai.assistant.mcp.client.{name}'))
+            imports = re.findall(r'^\s*(?:from|import)\s+(\S+)', source, re.M)
+            self.assertFalse([i for i in imports if 'tools' in i.split('.') or 'server' in i.split('.') or 'models' in i.split('.')], name)
