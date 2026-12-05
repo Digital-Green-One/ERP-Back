@@ -18,6 +18,7 @@ This file converts between the assistant's message blocks and the OpenAI format,
 (server-sent events). Anthropic has its own provider (anthropic_provider.py) because it speaks its own protocol.
 """
 import json
+import os
 import socket
 import urllib.error
 import urllib.request
@@ -56,6 +57,15 @@ def tools_for(tools: list[dict]) -> list[dict]:
                                               'parameters': t['input_schema']}} for t in tools]
 
 
+def _setting(name: str) -> str:
+    """A Django setting, else the environment variable of the same name: a new provider's keys need no edit in settings.py."""
+    return getattr(settings, name, '') or os.environ.get(name, '')
+
+
+# every provider class below adds itself here under its `name`: a new preset is one small class, nothing else to edit
+REGISTRY: dict[str, type['OpenAICompatibleLLM']] = {}
+
+
 class OpenAICompatibleLLM:
     name = 'openai_compatible'
     default_base_url = ''
@@ -69,15 +79,20 @@ class OpenAICompatibleLLM:
         self.base_url, self._api_key, self.model = base_url.rstrip('/'), api_key, model
         self._max_tokens, self._timeout = max_tokens, timeout
 
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        if 'name' in cls.__dict__:
+            REGISTRY[cls.name] = cls
+
     # ── what the registry asks ──
 
     @classmethod
     def _key(cls) -> str:
-        return next((getattr(settings, s, '') for s in cls.key_settings if getattr(settings, s, '')), '')
+        return next((v for v in (_setting(s) for s in cls.key_settings) if v), '')
 
     @classmethod
     def _base_url(cls) -> str:
-        return getattr(settings, cls.base_url_setting, '') or cls.default_base_url
+        return _setting(cls.base_url_setting) or cls.default_base_url
 
     @classmethod
     def model_name(cls) -> str:
@@ -233,4 +248,5 @@ class OpenAICompatible(OpenAICompatibleLLM):
     name = 'openai_compatible'
 
 
+# the built-in presets, in the order above (REGISTRY also holds any subclass added later)
 PRESETS = (OpenAI, OpenRouter, Google, Groq, Ollama, OpenAICompatible)

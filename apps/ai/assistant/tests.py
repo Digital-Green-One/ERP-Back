@@ -1538,3 +1538,81 @@ class OpenAIStyleChatTests(AssistantTestCase):
         self.assertNotIn('secret', json.dumps(body))
         with override_settings(ASSISTANT_PROVIDER='anthropic', ASSISTANT_MODEL=''):
             self.assertEqual(api(self.admin).get('/api/v1/assistant/status/').data['model'], 'claude-sonnet-5-5')
+
+
+class PluggableProviderTests(TestCase):
+    """Adding a model provider later: three ways, none of which edits the assistant itself."""
+
+    def setUp(self):
+        from . import llm as llm_module
+        from .llm import openai_compat
+        self.llm, self.openai_compat = llm_module, openai_compat
+        before_all, before_style = dict(llm_module.PROVIDERS), dict(openai_compat.REGISTRY)
+
+        def restore():
+            llm_module.PROVIDERS.clear(); llm_module.PROVIDERS.update(before_all)
+            openai_compat.REGISTRY.clear(); openai_compat.REGISTRY.update(before_style)
+        self.addCleanup(restore)
+
+    def test_a_new_openai_style_service_is_one_small_class_and_its_keys_can_live_in_the_environment(self):
+        class Acme(self.openai_compat.OpenAICompatibleLLM):
+            name = 'acme'
+            default_base_url = 'https://llm.acme.test/v1'
+            base_url_setting, key_settings, needs_key = 'ACME_BASE_URL', ('ACME_API_KEY',), True
+
+        self.assertIs(self.openai_compat.REGISTRY['acme'], Acme)
+        self.llm.register_provider('acme', Acme)                  # the one line a new provider needs (or add it to PROVIDERS)
+        with override_settings(ASSISTANT_PROVIDER='acme', ASSISTANT_MODEL='acme-1'):
+            self.assertFalse(self.llm.configured())                # no key anywhere yet
+            with mock.patch.dict(os.environ, {'ACME_API_KEY': 'k-1'}):   # no ACME_API_KEY in settings.py: the environment is read
+                self.assertTrue(self.llm.configured())
+                model = self.llm.get_llm()
+                self.assertEqual((model.base_url, model.model), ('https://llm.acme.test/v1', 'acme-1'))
+                self.assertEqual(self.llm.describe(), {'provider': 'acme', 'model': 'acme-1'})
+
+    def test_a_provider_from_another_package_is_chosen_by_its_path(self):
+        path = 'apps.ai.assistant.tests:OutsideProvider'
+        with override_settings(ASSISTANT_PROVIDER=path):
+            self.assertTrue(self.llm.configured())
+            self.assertEqual(list(self.llm.get_llm().stream(system='', tools=[], messages=[]))[-1][0], 'final')
+            self.assertEqual(self.llm.describe()['model'], 'outside-1')
+
+    def test_a_bad_path_or_a_class_that_is_not_a_provider_says_so_and_never_crashes_the_status(self):
+        for bad in ('no.such.module:Thing', 'apps.ai.assistant.tests:NotAProvider', 'nonsense'):
+            with override_settings(ASSISTANT_PROVIDER=bad):
+                self.assertFalse(self.llm.configured(), bad)
+                with self.assertRaises(self.llm.LLMNotConfigured):
+                    self.llm.get_llm()
+        with override_settings(ASSISTANT_PROVIDER='nonsense'):
+            self.assertIn('Available:', self._message())
+
+    def _message(self):
+        try:
+            self.llm.get_llm()
+        except self.llm.LLMNotConfigured as exc:
+            return str(exc)
+
+
+class OutsideProvider:
+    """Stands for a provider that lives in someone else's package."""
+    name = 'outside'
+
+    @classmethod
+    def configured(cls):
+        return True
+
+    @classmethod
+    def model_name(cls):
+        return 'outside-1'
+
+    @classmethod
+    def from_settings(cls):
+        return cls()
+
+    def stream(self, *, system, tools, messages):
+        yield 'text', 'ok'
+        yield 'final', {'content': [{'type': 'text', 'text': 'ok'}], 'stop_reason': 'end_turn'}
+
+
+class NotAProvider:
+    pass

@@ -70,10 +70,18 @@ custom `run=` handles the rare case where one plain API call is not enough. The 
 new tool has a real call there. Add new tools at the END of their area: the tool list is part of the prompt the model
 API caches.
 
-**Switching the model service** is a setting, see [Model providers](#model-providers). **Writing a new provider**: a class with `configured()`, `from_settings()` and `stream()` (see `llm/base.py`; the content-block
-format is the contract, so a provider for another API converts at its edge), added to `PROVIDERS` in `llm/__init__.py`
-(or `register_provider(name, cls)`), then `ASSISTANT_PROVIDER=<name>`. Nothing else knows which one runs. Or use
-**LangChain** and get most vendors for free: see [LangChain](#langchain-optional).
+**Switching the model service** is a setting, see [Model providers](#model-providers). **Adding a provider later** takes the
+smallest of three ways, and none of them changes the assistant itself (nothing else knows which provider runs):
+
+1. **Another OpenAI-style service** (most are): one small subclass of `OpenAICompatibleLLM` in `llm/openai_compat.py`: a `name`,
+   a `default_base_url`, and the names of its key and URL settings. It registers itself; its key and URL are read from Django settings
+   or, if absent, the environment, so `settings.py` needs no edit. Then add it to `PROVIDERS` (or `register_provider(name, cls)`).
+2. **Any other API, in this repo:** a class with `configured()`, `from_settings()` and `stream()` (see `llm/base.py`; the content-block
+   format is the contract, so a provider for another API converts at its edge), added to `PROVIDERS` in `llm/__init__.py`.
+3. **Outside this repo:** put that class in your own package and set `ASSISTANT_PROVIDER=mypackage.module:MyProvider`. It is
+   imported and checked on first use; a wrong path gives "not set up", never a crash.
+
+Or use **LangChain** and get most vendors for free: see [LangChain](#langchain-optional).
 
 ## Setting it up
 
