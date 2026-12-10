@@ -5,7 +5,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from apps.finance.accounting import reports
+from apps.finance.accounting.selectors import statements
 from apps.people.hr.models import Employee
 from common.testing import api, make_user, make_warehouse
 from ..models import Payslip
@@ -40,5 +40,5 @@ class PayrollTestCase(TestCase):
         return Payslip.objects.get(run_id=run['id'], employee=employee)
 
     def balance(self, code):
-        row = next((r for r in reports.trial_balance()['rows'] if r['code'] == code), None)
+        row = next((r for r in statements.trial_balance()['rows'] if r['code'] == code), None)
         return (row['debit'] - row['credit']) if row else D('0')

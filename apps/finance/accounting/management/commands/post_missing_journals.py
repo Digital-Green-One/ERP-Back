@@ -2,8 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from common.commands import OrganizationCommand
-from apps.finance.accounting import posting
-from apps.finance.accounting.services import ChartService, JournalService
+from apps.finance.accounting.services import ChartService, JournalService, posting
 
 
 class Command(OrganizationCommand):

@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from django.db.models import Sum
 
-from .models import Account, JournalLine
+from ..models import Account, JournalLine
 
 ZERO = Decimal('0')
 

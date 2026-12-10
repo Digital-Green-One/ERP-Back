@@ -85,8 +85,8 @@ KNOWN_IMPORT_DEBT = {
     ('apps/core/tenancy/services/organization.py', 'apps.finance.payments.models'),
     ('apps/core/tenancy/services/organization.py', 'apps.scm.warehouse.models'),
     # finance reads sales / stock to check the ledger, and expenses can be tied to a purchase
-    ('apps/finance/accounting/reconciliation.py', 'apps.commerce.sales.models'),
-    ('apps/finance/accounting/reconciliation.py', 'apps.scm.products.models'),
+    ('apps/finance/accounting/services/reconciliation.py', 'apps.commerce.sales.models'),
+    ('apps/finance/accounting/services/reconciliation.py', 'apps.scm.products.models'),
     ('apps/finance/expenses/services/expense.py', 'apps.scm.purchases.models'),
     ('apps/finance/payments/starter.py', 'apps.scm.warehouse.models'),
     # payroll reads piece-rate production counts

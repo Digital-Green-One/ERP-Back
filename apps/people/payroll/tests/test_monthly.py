@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal as D
 
-from apps.finance.accounting import reports
+from apps.finance.accounting.selectors import statements
 from apps.people.hr.models import Attendance
 from .factories import NOVEMBER, PayrollTestCase
 
@@ -27,7 +27,7 @@ class MonthlyPayrollTests(PayrollTestCase):
         res = self.accountant.post(f"/api/v1/payroll/runs/{run['id']}/pay/", {}, format='json')
         self.assertEqual(res.data['status'], 'paid')
         self.assertEqual(self.balance('2300'), D('0'))
-        self.assertTrue(reports.trial_balance()['balanced'])
+        self.assertTrue(statements.trial_balance()['balanced'])
         self.assertEqual(self.slip(run, rafi).payment.type, 'salary')
 
     def test_joining_mid_month_is_paid_for_the_days_employed(self):

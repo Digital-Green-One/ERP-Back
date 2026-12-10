@@ -5,7 +5,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .. import reports
+from ..selectors import statements
 from ..models import Account, AccountMapping
 from ..serializers import AccountMappingSerializer, AccountSerializer
 from ..services import DEFAULT_CODES, ChartService
@@ -35,7 +35,7 @@ class AccountViewSet(viewsets.ModelViewSet):
     def ledger(self, request, pk=None):
         """This account's entries in a period, with opening, running and closing balance."""
         date_from, date_to = period(request)
-        return Response(reports.account_ledger(self.get_object(), date_from, date_to))
+        return Response(statements.account_ledger(self.get_object(), date_from, date_to))
 
 
 class AccountMappingView(APIView):

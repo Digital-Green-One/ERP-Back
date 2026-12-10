@@ -15,8 +15,8 @@ from apps.finance.payments.models import MoneyAccount
 from apps.people.hr.models import Employee
 from apps.scm.purchases.models import Supplier
 from common.testing import api, make_customer, make_product, make_user, make_warehouse
-from .models import JournalEntry
-from . import reports
+from ..models import JournalEntry
+from ..selectors import statements
 
 
 class UnifiedFlowTests(TestCase):
@@ -33,7 +33,7 @@ class UnifiedFlowTests(TestCase):
         self.customer = make_customer()
 
     def balance(self, code):
-        row = next((r for r in reports.trial_balance()['rows'] if r['code'] == code), None)
+        row = next((r for r in statements.trial_balance()['rows'] if r['code'] == code), None)
         return (row['debit'] - row['credit']) if row else D('0')
 
     def test_purchase_sale_collection_and_payroll_reach_the_books(self):

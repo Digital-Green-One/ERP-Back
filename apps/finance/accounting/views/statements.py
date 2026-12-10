@@ -1,8 +1,8 @@
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .. import reports
-from ..reconciliation import reconcile
+from ..selectors import statements
+from ..services.reconciliation import reconcile
 from .base import period
 
 
@@ -11,7 +11,7 @@ class TrialBalanceView(APIView):
     role_access = {'read': ['accountant']}
 
     def get(self, request):
-        return Response(reports.trial_balance(period(request)[1]))
+        return Response(statements.trial_balance(period(request)[1]))
 
 
 class IncomeStatementView(APIView):
@@ -19,7 +19,7 @@ class IncomeStatementView(APIView):
     role_access = {'read': ['accountant']}
 
     def get(self, request):
-        return Response(reports.profit_and_loss(*period(request)))
+        return Response(statements.profit_and_loss(*period(request)))
 
 
 class BalanceSheetView(APIView):
@@ -27,7 +27,7 @@ class BalanceSheetView(APIView):
     role_access = {'read': ['accountant']}
 
     def get(self, request):
-        return Response(reports.balance_sheet(period(request)[1]))
+        return Response(statements.balance_sheet(period(request)[1]))
 
 
 class ReconciliationView(APIView):

@@ -1,7 +1,7 @@
 from datetime import date
 from decimal import Decimal as D
 
-from apps.finance.accounting import reports
+from apps.finance.accounting.selectors import statements
 from apps.people.hr.models import Attendance, LeaveRequest, LeaveType
 from ..models import SalaryAdvance
 from .factories import PayrollTestCase
@@ -36,4 +36,4 @@ class DailyAndAdvanceTests(PayrollTestCase):
         self.accountant.post(f"/api/v1/payroll/runs/{run['id']}/approve/")
         self.assertEqual(SalaryAdvance.objects.get().recovered, D('1000'))
         self.assertEqual(self.balance('1250'), D('2000'))
-        self.assertTrue(reports.trial_balance()['balanced'])
+        self.assertTrue(statements.trial_balance()['balanced'])

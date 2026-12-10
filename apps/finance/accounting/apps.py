@@ -6,9 +6,9 @@ class AccountingConfig(AppConfig):
     verbose_name = 'Accounting (general ledger)'
 
     def ready(self):
-        # turn business events into journal entries (see posting.py); nothing else imports this app
+        # turn business events into journal entries (see services/posting.py); nothing else imports this app
         from common.events import subscribe
-        from .posting import HANDLERS
+        from .services.posting import HANDLERS
         for event, handler in HANDLERS.items():
             subscribe(event, handler)
         # a new organization starts with this app's usual setup (see starter.py)

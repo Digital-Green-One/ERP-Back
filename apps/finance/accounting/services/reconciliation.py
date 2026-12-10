@@ -12,8 +12,8 @@ from decimal import Decimal
 
 from django.db.models import F, Sum
 
-from .models import AccountMapping, JournalLine
-from .services import ChartService
+from ..models import AccountMapping, JournalLine
+from .chart import ChartService
 
 ZERO = Decimal('0')
 

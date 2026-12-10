@@ -70,7 +70,7 @@ These are the couplings that point the "wrong way"; the lists in `common/boundar
 | auth starts other services' data | `tenancy/services/organization.py` imports payments / warehouse | already event-driven (`tenancy.organization_created`); drop the two direct imports |
 | auth resolves scanner devices | `tenancy/middleware.py` reads `manufacturing.Machine` | move machine-key auth into scm (a DRF authentication class) |
 | finance points at shops, purchases, sales | FKs `MoneyAccount.warehouse`, `Payment.purchase_order`, `Payment.sales_order`, `Expense.warehouse`, `Expense.purchase_order` | replace by a plain id + reference number (`UUIDField`, `reference`); read them through the owning service's API |
-| finance reads stock and sales to check the ledger | `accounting/reconciliation.py` | call the scm API (or have scm publish totals) |
+| finance reads stock and sales to check the ledger | `accounting/services/reconciliation.py` | call the scm API (or have scm publish totals) |
 | hrm points at the shop a person works in | FK `Employee.warehouse`, `PieceRate.product` | plain ids; look names up through the scm API |
 | payroll reads production counts | `payroll/services/payroll.py` → `manufacturing.models` | scm publishes piece counts per employee and month; payroll consumes it |
 
