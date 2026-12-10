@@ -362,7 +362,7 @@ flowchart LR
     MAN[manufacturing<br/>start a run] -- "manufacturing.run_started" --> HR[hr<br/>automatic check-in]
 ```
 
-**Posting rules** (`apps/finance/accounting/posting.py`):
+**Posting rules** (`apps/finance/accounting/services/posting.py`):
 
 | Event | Debit | Credit |
 |---|---|---|
@@ -436,12 +436,13 @@ Inside each app:
 apps/<domain>/<app>/
   models.py        tables
   services/        business rules (the only place that changes stock / money / due)
+  selectors/       read-only queries and aggregations (reports, summaries), where a view would otherwise hold them
   serializers/     input validation + JSON shape
   views/           thin: permission + serializer + service call
   urls.py          routes (DRF routers)
   admin.py         Django admin screens
   filters.py       list filters (date ranges, etc.), where needed
-  tests.py         API tests
+  tests/           API tests, one test_<feature>.py per feature, shared setup in factories.py (small apps may keep a tests.py)
 ```
 
 `views/`, `serializers/` and `services/` are packages with one file per resource, e.g. `apps/commerce/sales/`:
