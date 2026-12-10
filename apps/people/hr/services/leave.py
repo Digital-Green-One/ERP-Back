@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from apps.core.system.services import feature_enabled
 from .calendar import working_days
-from .models import Attendance, LeaveRequest, LeaveType
+from ..models import Attendance, LeaveRequest, LeaveType
 
 ZERO = Decimal('0')
 

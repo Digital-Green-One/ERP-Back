@@ -8,7 +8,7 @@ class HrConfig(AppConfig):
     def ready(self):
         # an operator starting a production run counts as checking in (see attendance.py)
         from common.events import subscribe
-        from .attendance import HANDLERS
+        from .services.attendance import HANDLERS
         for event, handler in HANDLERS.items():
             subscribe(event, handler)
         # a new organization starts with this app's usual setup (see starter.py)

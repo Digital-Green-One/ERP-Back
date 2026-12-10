@@ -3,10 +3,9 @@ from rest_framework import mixins, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from ..leave import LeaveService
 from ..models import Employee
 from ..serializers import EmployeeLeaveSerializer, EmployeeSerializer
-from ..services import EmployeeService
+from ..services import EmployeeService, LeaveService
 
 
 class EmployeeViewSet(mixins.CreateModelMixin, mixins.UpdateModelMixin, viewsets.ReadOnlyModelViewSet):

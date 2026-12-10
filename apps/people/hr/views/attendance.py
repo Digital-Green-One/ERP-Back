@@ -2,7 +2,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from ..attendance import AttendanceService
+from ..services import AttendanceService
 from ..models import Attendance
 from ..serializers import AttendanceMarkSerializer, AttendanceSerializer, CheckSerializer, DaySerializer
 

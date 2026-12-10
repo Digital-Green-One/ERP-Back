@@ -4,7 +4,7 @@ from django.utils import timezone
 
 from common.commands import OrganizationCommand
 from apps.core.system.services import module_enabled
-from apps.people.hr.attendance import AttendanceService
+from apps.people.hr.services import AttendanceService
 
 
 class Command(OrganizationCommand):

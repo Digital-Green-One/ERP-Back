@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from apps.core.system.services import feature_config, feature_enabled
-from .models import Holiday
+from ..models import Holiday
 
 WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
 

@@ -9,11 +9,8 @@ from common.events import publish
 from apps.core.accounts.models import User
 from apps.finance.payments.models import MoneyAccount
 from apps.scm.warehouse.models import Warehouse
-from apps.people.hr.attendance import AttendanceService
-from apps.people.hr.calendar import day_kind, working_days
-from apps.people.hr.leave import LeaveService
 from apps.people.hr.models import Attendance, Department, Designation, Employee, Holiday, LeaveType
-from apps.people.hr.services import EmployeeService
+from apps.people.hr.services import AttendanceService, EmployeeService, LeaveService, day_kind, working_days
 from apps.people.payroll.models import SalaryComponent, SalaryStructure, SalaryStructureLine
 from apps.people.payroll.services import AdvanceService, PayrollService
 

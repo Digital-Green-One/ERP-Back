@@ -8,7 +8,7 @@ from django.utils import timezone
 from apps.core.system.services import feature_config, feature_enabled
 from apps.finance.payments.models import MoneyAccount
 from apps.finance.payments.services import PaymentService
-from apps.people.hr.calendar import working_days
+from apps.people.hr.services import working_days
 from apps.people.hr.models import Attendance, Employee, LeaveRequest
 from common.events import publish
 from common.sequences import next_number

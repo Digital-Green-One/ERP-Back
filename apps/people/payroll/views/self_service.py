@@ -1,7 +1,7 @@
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from apps.people.hr.attendance import employee_of
+from apps.people.hr.services import employee_of
 from ..models import Payslip
 from ..serializers import PayslipSerializer
 

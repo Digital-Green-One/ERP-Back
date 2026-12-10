@@ -1,11 +1,10 @@
-from django.db.models import Count
 from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from ..attendance import AttendanceService
-from ..models import Employee
+from ..selectors import headcount
 from ..serializers import MonthSerializer
+from ..services import AttendanceService
 
 
 def _month(request):
@@ -32,14 +31,4 @@ class HeadcountView(APIView):
     role_access = {'read': ['hr']}
 
     def get(self, request):
-        active = Employee.objects.filter(status='active')
-        group = lambda field: list(active.values(field).annotate(count=Count('id')).order_by('-count'))
-        return Response({
-            'active': active.count(),
-            'left_this_year': Employee.objects.exclude(status='active').filter(
-                exit_date__year=timezone.localdate().year).count(),
-            'by_department': group('department__name'),
-            'by_site': group('warehouse__name'),
-            'by_designation': group('designation__name'),
-            'by_employment_type': group('employment_type'),
-        })
+        return Response(headcount())

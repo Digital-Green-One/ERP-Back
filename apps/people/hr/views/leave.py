@@ -2,7 +2,7 @@ from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from ..leave import LeaveService
+from ..services import LeaveService
 from ..models import LeaveRequest
 from ..serializers import DecisionSerializer, LeaveRequestCreateSerializer, LeaveRequestSerializer
 

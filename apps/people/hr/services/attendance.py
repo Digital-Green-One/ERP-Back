@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from apps.core.system.services import feature_enabled, module_enabled
 from .calendar import day_kind
-from .models import Attendance, Employee, LeaveRequest, Shift
+from ..models import Attendance, Employee, LeaveRequest, Shift
 
 
 def employee_of(user):

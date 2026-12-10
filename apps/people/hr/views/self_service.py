@@ -5,12 +5,11 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.permissions import ANY_EMPLOYEE
-from ..attendance import AttendanceService, employee_of
-from ..leave import LeaveService
 from ..models import Attendance, LeaveRequest
 from ..serializers import (
     AttendanceSerializer, EmployeeSerializer, LeaveRequestCreateSerializer, LeaveRequestSerializer,
 )
+from ..services import AttendanceService, LeaveService, employee_of
 
 
 class MyHRMixin:
