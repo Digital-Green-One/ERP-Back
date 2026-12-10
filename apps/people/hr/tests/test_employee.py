@@ -25,3 +25,14 @@ class EmployeeTests(HRTestCase):
         sales = api(make_user('s@test.com', role='sales'))
         self.assertEqual(sales.get('/api/v1/hr/employees/').status_code, 403)
         self.assertEqual(sales.get('/api/v1/hr/leave-types/').status_code, 200)  # lists anyone may pick from
+
+    def test_custom_fields_are_kept_and_must_be_an_object(self):
+        rafi = self.employee()
+        self.assertEqual(self.hr.get(f'/api/v1/hr/employees/{rafi.id}/').data['attributes'], {})
+        res = self.hr.patch(f'/api/v1/hr/employees/{rafi.id}/', {'attributes': {'licence_no': 'L-77'}}, format='json')
+        self.assertEqual((res.status_code, res.data['attributes']), (200, {'licence_no': 'L-77'}))
+        rafi.refresh_from_db()
+        self.assertEqual(rafi.attributes, {'licence_no': 'L-77'})
+        res = self.hr.patch(f'/api/v1/hr/employees/{rafi.id}/', {'attributes': ['not', 'an', 'object']}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('attributes', str(res.data))

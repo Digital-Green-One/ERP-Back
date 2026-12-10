@@ -107,6 +107,8 @@ class Employee(TenantModel):
     bank_account = models.CharField(max_length=100, blank=True, default='')
     mobile_wallet = models.CharField(max_length=20, blank=True, default='')
     notes = models.TextField(blank=True, default='')
+    # facts that only one kind of company needs (licence number, badge, uniform size …): kept here, not as columns
+    attributes = models.JSONField(default=dict, blank=True, help_text='Company-defined custom fields.')
 
     class Meta:
         ordering = ['employee_code']

@@ -22,9 +22,14 @@ class EmployeeSerializer(ModelSerializer):
             'department', 'department_name', 'designation', 'designation_name', 'warehouse', 'warehouse_name',
             'manager', 'manager_name', 'shift', 'shift_name',
             'employment_type', 'joining_date', 'status', 'exit_date', 'exit_reason',
-            'bank_name', 'bank_account', 'mobile_wallet', 'notes', 'created_at',
+            'bank_name', 'bank_account', 'mobile_wallet', 'notes', 'attributes', 'created_at',
         ]
         read_only_fields = ['status', 'exit_date', 'exit_reason']
+
+    def validate_attributes(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError('Custom fields must be an object of name: value pairs.')
+        return value
 
     def validate_user(self, user):
         if user is None:
