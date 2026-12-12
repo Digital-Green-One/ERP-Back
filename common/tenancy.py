@@ -173,7 +173,7 @@ class TenantManager(models.Manager.from_queryset(TenantQuerySet)):
 class TenantMixin(models.Model):
     """An `organization` column, filled from the current organization, and a manager filtered by it."""
     organization = models.ForeignKey(
-        'tenancy.Organization', on_delete=models.PROTECT, editable=False, related_name='+',
+        'organizations.Organization', on_delete=models.PROTECT, editable=False, related_name='+',
         default=current_organization_id,
     )
 
@@ -194,7 +194,7 @@ class TenantMixin(models.Model):
 class OptionalTenantMixin(models.Model):
     """For logs: the organization the row happened in, if any (a failed sign-in belongs to none)."""
     organization = models.ForeignKey(
-        'tenancy.Organization', on_delete=models.CASCADE, null=True, blank=True, editable=False, related_name='+',
+        'organizations.Organization', on_delete=models.CASCADE, null=True, blank=True, editable=False, related_name='+',
         default=current_organization_id,
     )
 

@@ -32,7 +32,7 @@ class Customer(TenantModel):
     is_active = models.BooleanField(default=True)
     # Customer portal login (optional); one per organization (user.customer_profile is this organization's)
     user = models.ForeignKey(
-        'accounts.User', on_delete=models.SET_NULL,
+        'identity.User', on_delete=models.SET_NULL,
         null=True, blank=True, related_name='customer_profiles'
     )
 
@@ -105,7 +105,7 @@ class SalesOrder(TenantModel):
     cancelled_at = models.DateTimeField(null=True, blank=True)
     cancel_reason = models.TextField(blank=True, default='')
 
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         constraints = [
@@ -205,7 +205,7 @@ class SalesReturn(TenantModel):
     total_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     total_cost = models.DecimalField(max_digits=15, decimal_places=2, default=0)
     refund_paid = models.DecimalField(max_digits=15, decimal_places=2, default=0)
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         ordering = ['-returned_at', '-created_at']
@@ -248,7 +248,7 @@ class CustomerLedger(TenantModel):
     debit = models.DecimalField(max_digits=15, decimal_places=2, default=0)    # customer owes more
     credit = models.DecimalField(max_digits=15, decimal_places=2, default=0)   # customer paid / got credit
     balance_after = models.DecimalField(max_digits=15, decimal_places=2)
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']

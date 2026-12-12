@@ -102,7 +102,7 @@ class Payment(TenantModel):
     date = models.DateField(default=timezone.localdate, editable=False)
     reference = models.CharField(max_length=200, blank=True, default='')
     notes = models.TextField(blank=True, default='')
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         db_table = 'purchases_payment'   # made by the purchases app; kept so no data is moved

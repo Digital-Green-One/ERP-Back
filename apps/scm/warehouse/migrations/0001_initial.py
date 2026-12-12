@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ('products', '0001_initial'),
-        ('tenancy', '0001_initial'),
+        ('organizations', '0001_initial'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -29,7 +29,7 @@ class Migration(migrations.Migration):
                 ('reason', models.CharField(choices=[('count', 'Physical Count'), ('damage', 'Damaged'), ('expired', 'Expired'), ('lost', 'Lost / Stolen'), ('found', 'Found'), ('other', 'Other')], max_length=20)),
                 ('notes', models.TextField(blank=True, default='')),
                 ('created_by', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, to=settings.AUTH_USER_MODEL)),
-                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization')),
+                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization')),
             ],
             options={
                 'ordering': ['-adjusted_at', '-created_at'],
@@ -65,7 +65,7 @@ class Migration(migrations.Migration):
                 ('name', models.CharField(max_length=200)),
                 ('address', models.TextField(blank=True, default='')),
                 ('is_active', models.BooleanField(default=True)),
-                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization')),
+                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization')),
             ],
             options={
                 'ordering': ['-created_at'],
@@ -79,7 +79,7 @@ class Migration(migrations.Migration):
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('quantity', models.DecimalField(decimal_places=3, max_digits=15)),
-                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization')),
+                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization')),
                 ('product', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='products.product')),
                 ('transfer', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='items', to='warehouse.stocktransfer')),
             ],
@@ -96,7 +96,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='stocktransfer',
             name='organization',
-            field=models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization'),
+            field=models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization'),
         ),
         migrations.AddField(
             model_name='stocktransfer',
@@ -120,7 +120,7 @@ class Migration(migrations.Migration):
                 ('unit_cost', models.DecimalField(decimal_places=4, default=0, max_digits=15)),
                 ('value_difference', models.DecimalField(decimal_places=2, default=0, max_digits=15)),
                 ('adjustment', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='items', to='warehouse.stockadjustment')),
-                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization')),
+                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization')),
                 ('product', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='products.product')),
             ],
             options={

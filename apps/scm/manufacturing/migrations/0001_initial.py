@@ -13,7 +13,7 @@ class Migration(migrations.Migration):
     initial = True
 
     dependencies = [
-        ('tenancy', '0001_initial'),
+        ('organizations', '0001_initial'),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),
     ]
 
@@ -144,7 +144,7 @@ class Migration(migrations.Migration):
                 ('bom', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='runs', to='manufacturing.billofmaterials')),
                 ('machine', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='runs', to='manufacturing.machine')),
                 ('operator', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='production_runs', to=settings.AUTH_USER_MODEL)),
-                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization')),
+                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization')),
             ],
             options={
                 'ordering': ['-started_at'],
@@ -165,7 +165,7 @@ class Migration(migrations.Migration):
                 ('approved_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
                 ('machine', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='scans', to='manufacturing.machine')),
                 ('operator', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to=settings.AUTH_USER_MODEL)),
-                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='tenancy.organization')),
+                ('organization', models.ForeignKey(default=common.tenancy.current_organization_id, editable=False, on_delete=django.db.models.deletion.PROTECT, related_name='+', to='organizations.organization')),
                 ('run', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='scans', to='manufacturing.productionrun')),
             ],
             options={

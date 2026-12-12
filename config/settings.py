@@ -67,7 +67,7 @@ INSTALLED_APPS = [
     'common',
 ]
 
-AUTH_USER_MODEL = 'accounts.User'
+AUTH_USER_MODEL = 'identity.User'
 
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',

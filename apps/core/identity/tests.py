@@ -59,7 +59,7 @@ class AuthTests(TestCase):
         admin = make_user(superuser=True)
         api(admin).post('/api/v1/auth/users/', {
             'first_name': 'N', 'email': 'n@test.com', 'password': 'Secret-123456'}, format='json')
-        log = AuditLog.objects.filter(entity_type='accounts.User', action='create').first()
+        log = AuditLog.objects.filter(entity_type='identity.User', action='create').first()
         self.assertEqual(log.new_values['password'], '***')
 
     def test_logout_blacklists_refresh(self):

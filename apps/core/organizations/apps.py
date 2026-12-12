@@ -1,7 +1,7 @@
 from django.apps import AppConfig
 
 
-class TenancyConfig(AppConfig):
+class OrganizationsConfig(AppConfig):
     name = 'apps.core.organizations'
-    label = 'tenancy'   # kept: tables and migrations use it
+    label = 'organizations'
     verbose_name = 'Organizations'

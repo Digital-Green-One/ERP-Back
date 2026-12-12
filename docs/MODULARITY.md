@@ -13,7 +13,7 @@ company, and each company has its own module / feature switches and settings (se
 
 | Service | Apps | URL prefixes (`/api/v1/…`) | Owns |
 |---------|------|----------------------------|------|
-| **auth** | `apps/core/*` | `auth/`, `organization`, `platform/`, `notifications`, `system/` | users, roles, access groups, companies (tenancy), audit & change log, notifications, module / feature switches |
+| **auth** | `apps/core/*` | `auth/`, `organization`, `platform/`, `notifications`, `system/` | users, roles, access groups, companies (organizations), audit & change log, notifications, module / feature switches |
 | **finance** | `apps/finance/*` | `money-accounts`, `money-transfers`, `treasury/`, `expenses`, `accounting/`, `reports/trial-balance` … | payments, cash / bank / wallet accounts, transfers, expenses, general ledger and statements |
 | **hrm** | `apps/people/*` | `hr/`, `payroll/`, `reports/headcount` … | employees, attendance, leave, salary structures, payroll runs, advances |
 | **scm** | `apps/scm/*`, `apps/commerce/*` (including the portal) | `products`, `purchase-orders`, `sales-orders`, `customers`, `warehouses`, `machines`, `collections`, `portal/` … | stock, purchasing, manufacturing, selling, due collection, customer / vendor portal |
@@ -67,8 +67,8 @@ These are the couplings that point the "wrong way"; the lists in `common/boundar
 | Coupling | Where | How to remove it when the time comes |
 |----------|-------|--------------------------------------|
 | auth knows customers and vendors | `core/accounts` models / serializers import `sales.Customer`, `purchases.Supplier` | portal logins: let scm own "create / link a portal login" and call auth's user API; keep `user_type` in auth |
-| auth starts other services' data | `tenancy/services/organization.py` imports payments / warehouse | already event-driven (`tenancy.organization_created`); drop the two direct imports |
-| auth resolves scanner devices | `tenancy/middleware.py` reads `manufacturing.Machine` | move machine-key auth into scm (a DRF authentication class) |
+| auth starts other services' data | `organizations/services/organization.py` imports payments / warehouse | already event-driven (`tenancy.organization_created`); drop the two direct imports |
+| auth resolves scanner devices | `organizations/middleware.py` reads `manufacturing.Machine` | move machine-key auth into scm (a DRF authentication class) |
 | finance points at shops, purchases, sales | FKs `MoneyAccount.warehouse`, `Payment.purchase_order`, `Payment.sales_order`, `Expense.warehouse`, `Expense.purchase_order` | replace by a plain id + reference number (`UUIDField`, `reference`); read them through the owning service's API |
 | finance reads stock and sales to check the ledger | `accounting/services/reconciliation.py` | call the scm API (or have scm publish totals) |
 | hrm points at the shop a person works in | FK `Employee.warehouse`, `PieceRate.product` | plain ids; look names up through the scm API |

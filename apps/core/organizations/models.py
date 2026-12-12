@@ -88,7 +88,7 @@ class Membership(BaseModel):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='memberships')
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='memberships')
     user_type = models.CharField(max_length=20, choices=USER_TYPE_CHOICES, default='general', db_index=True)
-    role = models.ForeignKey('accounts.Role', on_delete=models.SET_NULL, null=True, blank=True,
+    role = models.ForeignKey('identity.Role', on_delete=models.SET_NULL, null=True, blank=True,
                              related_name='memberships')
     is_active = models.BooleanField(default=True, help_text='Switched off: cannot sign in to this organization.')
     last_used_at = models.DateTimeField(null=True, blank=True)

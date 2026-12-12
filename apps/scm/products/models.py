@@ -84,7 +84,7 @@ class Product(TenantModel):
 
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(
-        'accounts.User', on_delete=models.SET_NULL,
+        'identity.User', on_delete=models.SET_NULL,
         null=True, blank=True
     )
 
@@ -152,7 +152,7 @@ class ProductPrice(TenantModel):
     effective_from = models.DateTimeField(default=timezone.now)
     effective_to = models.DateTimeField(null=True, blank=True)   # set when replaced
     note = models.CharField(max_length=300, blank=True, default='')
-    changed_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    changed_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
     class Meta:
         ordering = ['-effective_from']
@@ -248,7 +248,7 @@ class InventoryLedger(TenantModel):
     avg_cost_after = models.DecimalField(max_digits=15, decimal_places=4, null=True, blank=True)
     reference = models.CharField(max_length=100, blank=True, default='', db_index=True)
     notes = models.CharField(max_length=300, blank=True, default='')
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, blank=True)
 
     class Meta:
         ordering = ['-created_at']
@@ -270,7 +270,7 @@ class MonthlyStockClosing(TenantModel):
     breakdown = models.JSONField(default=dict, blank=True)
     average_cost = models.DecimalField(max_digits=15, decimal_places=4, default=0)
     closing_value = models.DecimalField(max_digits=18, decimal_places=2, default=0)
-    closed_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True)
+    closed_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, blank=True)
 
     class Meta:
         unique_together = ['month', 'product', 'warehouse']

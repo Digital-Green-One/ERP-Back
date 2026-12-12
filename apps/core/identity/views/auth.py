@@ -39,14 +39,14 @@ class LoginView(TokenObtainPairView):
             known = User.objects.filter(email__iexact=email).values_list('current_organization_id', flat=True).first()
             token = activate(known) if known else None
             try:
-                log_action(None, 'login_failed', 'accounts.User', email, request=request, status_code=401)
+                log_action(None, 'login_failed', 'identity.User', email, request=request, status_code=401)
             finally:
                 if token is not None:
                     deactivate(token)
             raise
         user = User.objects.filter(email__iexact=email).first()
         with use_organization(response.data['user']['organization']['id']):
-            log_action(user, 'login', 'accounts.User', user.id if user else email,
+            log_action(user, 'login', 'identity.User', user.id if user else email,
                        request=request, status_code=response.status_code)
         return response
 
@@ -74,7 +74,7 @@ class SwitchOrganizationView(APIView):
                 pass
         data = start_session(request.user, org)
         with use_organization(org):
-            log_action(request.user, 'switch_organization', 'tenancy.Organization', org.id, request=request,
+            log_action(request.user, 'switch_organization', 'organizations.Organization', org.id, request=request,
                        status_code=200)
         return Response(data)
 
@@ -99,7 +99,7 @@ class LogoutView(APIView):
             RefreshToken(serializer.validated_data['refresh']).blacklist()
         except TokenError as e:
             return Response({'error': str(e)}, status=400)
-        log_action(request.user, 'logout', 'accounts.User', request.user.id, request=request, status_code=200)
+        log_action(request.user, 'logout', 'identity.User', request.user.id, request=request, status_code=200)
         return Response({'status': 'logged out'})
 
 

@@ -16,7 +16,7 @@ from .services import ModuleService, feature_enabled, feature_config
 class RegistryTests(TestCase):
 
     def test_every_app_is_a_module(self):
-        self.assertTrue({'accounts', 'products', 'sales', 'hr', 'payroll', 'accounting', 'manufacturing', 'reports', 'system'}
+        self.assertTrue({'identity', 'products', 'sales', 'hr', 'payroll', 'accounting', 'manufacturing', 'reports', 'system'}
                         <= set(registry.modules()))
 
     def test_dependency_cycle_is_refused_at_start_up(self):
@@ -210,4 +210,4 @@ class ServiceMapTests(TestCase):
                         or {'finance', 'accounting'} <= set(services['finance']['modules']))
         self.assertTrue({'products', 'sales', 'purchases'} <= set(services['scm']['modules']))
         by_key = {m['key']: m['service'] for m in data['modules']}
-        self.assertEqual((by_key['accounts'], by_key['payroll'], by_key['reports']), ('auth', 'hrm', 'reporting'))
+        self.assertEqual((by_key['identity'], by_key['payroll'], by_key['reports']), ('auth', 'hrm', 'reporting'))

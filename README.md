@@ -12,7 +12,7 @@ auth, scm, hrm, finance, reporting, ai. See [`docs/MODULARITY.md`](docs/MODULARI
 
 | Service | Modules |
 |---------|---------|
-| **auth** | tenancy (companies), accounts (users, roles, access groups), audit, notifications, system (module & feature switches) |
+| **auth** | organizations (companies), identity (users, roles, access groups), audit, notifications, system (module & feature switches) |
 | **scm** | products & stock, purchases, manufacturing, warehouse, sales, due collection, customer / vendor portal |
 | **hrm** | HR (employees, attendance, leave), payroll (salary structures, runs, advances) |
 | **finance** | payments, money accounts, cash & bank, expenses, accounting (general ledger, trial balance, P&L, balance sheet) |
@@ -70,6 +70,21 @@ first company but no roles, chart of accounts or leave types: run
 > **Python version:** Django 5.2 LTS supports Python 3.10–3.14 (security fixes until April 2028). The Dockerfile and CI
 > use 3.11.
 
+## Upgrading a database from the old app labels
+
+The auth service's apps were called `accounts` and `tenancy` and are now `identity` and `organizations`, like the
+Organization Management backend. A database created before that must be moved once, **before** `migrate`:
+
+```bash
+python manage.py relabel_core_apps     # renames 8 tables, the migration history, content types and audit labels
+python manage.py migrate
+```
+
+It is safe to run again (it then does nothing), a new database never needs it, and `docker compose` runs it for you
+(`entrypoint.sh`). Back up a database you care about first. To go back, restore that backup and the previous code.
+`migrate` on an old database without this step is refused, so it cannot create empty new tables beside the old ones.
+Not tested on PostgreSQL yet: the command uses plain `ALTER TABLE ... RENAME`, which PostgreSQL supports.
+
 ## Configuration
 
 All settings come from `.env`:
@@ -113,7 +128,7 @@ python manage.py makemigrations --check --dry-run
 ```
 config/            settings.py, urls.py (routes grouped by service)
 common/            shared kernel: tenant base model, events, sequences, boundaries (service map), test helpers
-apps/core/         auth service: organizations (label tenancy), identity (label accounts), audit, notifications, system
+apps/core/         auth service: organizations, identity, audit, notifications, system
 apps/finance/      finance service: payments, treasury, expenses, accounting
 apps/people/       hrm service: hr, payroll
 apps/scm/          scm service: products, purchases, manufacturing, warehouse

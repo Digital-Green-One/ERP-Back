@@ -107,7 +107,7 @@ flowchart TB
 flowchart BT
     common[common<br/>BaseModel, permissions,<br/>numbering, events, tenancy]
 
-    accounts --> common
+    identity --> common
     warehouse --> common
     products --> warehouse
     payments[finance: payments] --> common
@@ -138,11 +138,11 @@ An arrow means "uses". Read it bottom-up: `common` is the base, `reports` and `p
 | App | Owns (tables) | Uses |
 |---|---|---|
 | **common** | `DocumentSequence` | — |
-| **accounts** | `User`, `Role` | common |
+| **identity** | `User`, `Role`, `AccessGroup` | common |
 | **audit** | `AuditLog`, `ChangeLog` | common |
-| **notifications** | `Notification` | accounts |
+| **notifications** | `Notification` | identity |
 | **warehouse** | `Warehouse`, `StockAdjustment(+Item)`, `StockTransfer(+Item)` | products (InventoryService) |
-| **products** | `Category`, `Product`, `Inventory`, `InventoryLedger`, `LowStockAlert`, `MonthlyStockClosing` | warehouse, accounts (notifications) |
+| **products** | `Category`, `Product`, `Inventory`, `InventoryLedger`, `LowStockAlert`, `MonthlyStockClosing` | warehouse, identity (notifications) |
 | **finance** (payments) | **`Payment`**, `MoneyAccount` | common (links to purchase and sales orders by reference) |
 | **treasury** | `MoneyTransfer` (+ balances and cash book views) | finance |
 | **expenses** | `ExpenseCategory`, `Expense` | finance |

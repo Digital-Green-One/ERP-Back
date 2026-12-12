@@ -12,7 +12,7 @@ class Supplier(TenantModel):
     is_active = models.BooleanField(default=True)
     # Vendor portal login (optional); one per organization (user.vendor_profile is this organization's)
     user = models.ForeignKey(
-        'accounts.User', on_delete=models.SET_NULL,
+        'identity.User', on_delete=models.SET_NULL,
         null=True, blank=True, related_name='vendor_profiles'
     )
 
@@ -59,7 +59,7 @@ class PurchaseOrder(TenantModel):
     vendor_note = models.TextField(blank=True, default='')
     cancelled_at = models.DateTimeField(null=True, blank=True)
 
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         constraints = [
@@ -112,7 +112,7 @@ class GoodsReceipt(TenantModel):
     purchase_order = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name='receipts')
     warehouse = models.ForeignKey('warehouse.Warehouse', on_delete=models.PROTECT)
     notes = models.TextField(blank=True, default='')
-    received_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    received_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         constraints = [
@@ -137,7 +137,7 @@ class PurchaseReturn(TenantModel):
     warehouse = models.ForeignKey('warehouse.Warehouse', on_delete=models.PROTECT)
     reason = models.TextField(blank=True, default='')
     total_amount = models.DecimalField(max_digits=15, decimal_places=2, default=0)
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         constraints = [

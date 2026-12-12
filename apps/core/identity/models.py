@@ -82,7 +82,7 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     email = models.EmailField(unique=True)
     phone = models.CharField(max_length=20, blank=True, default='')
     # the organization they last worked in: opened again at the next sign-in
-    current_organization = models.ForeignKey('tenancy.Organization', on_delete=models.SET_NULL, null=True,
+    current_organization = models.ForeignKey('organizations.Organization', on_delete=models.SET_NULL, null=True,
                                              blank=True, related_name='+')
 
     is_active = models.BooleanField(default=True, help_text='Off: cannot sign in anywhere (platform level).')

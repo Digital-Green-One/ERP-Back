@@ -56,7 +56,7 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(max_length=50)),
                 ('description', models.TextField(blank=True, default='')),
-                ('groups', models.ManyToManyField(blank=True, related_name='roles', to='accounts.accessgroup')),
+                ('groups', models.ManyToManyField(blank=True, related_name='roles', to='identity.accessgroup')),
             ],
             options={
                 'ordering': ['-id'],

@@ -34,7 +34,7 @@ class StockAdjustment(TenantModel):
     warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name='adjustments')
     reason = models.CharField(max_length=20, choices=REASON_CHOICES)
     notes = models.TextField(blank=True, default='')
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True)
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True)
 
     class Meta(TenantModel.Meta):
         ordering = ['-adjusted_at', '-created_at']
@@ -69,9 +69,9 @@ class StockTransfer(TenantModel):
     to_warehouse = models.ForeignKey(Warehouse, on_delete=models.PROTECT, related_name='transfers_in')
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft')
     notes = models.TextField(blank=True, default='')
-    created_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, related_name='+')
-    dispatched_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
-    received_by = models.ForeignKey('accounts.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, related_name='+')
+    dispatched_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    received_by = models.ForeignKey('identity.User', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     dispatched_at = models.DateTimeField(null=True, blank=True)
     received_at = models.DateTimeField(null=True, blank=True)
 

@@ -54,10 +54,10 @@ class ChangeLogTests(TestCase):
     def test_passwords_never_in_change_log_and_admin_only(self):
         self.client.post('/api/v1/auth/users/', {'first_name': 'N', 'email': 'n@test.com', 'password': 'Secret-123456'},
                          format='json')
-        log = self.history('accounts.User', __import__('apps.core.identity.models', fromlist=['User']).User.objects.get(
+        log = self.history('identity.User', __import__('apps.core.identity.models', fromlist=['User']).User.objects.get(
             email='n@test.com').id)[0]
         self.assertNotIn('password', log.changes)
-        rows = self.client.get('/api/v1/auth/change-logs/', {'entity_type': 'accounts.User'}).data['results']
+        rows = self.client.get('/api/v1/auth/change-logs/', {'entity_type': 'identity.User'}).data['results']
         self.assertEqual(rows[0]['entity_label'], 'n@test.com')
         self.assertEqual(api(make_user('s@test.com', role='sales')).get('/api/v1/auth/change-logs/').status_code, 403)
 

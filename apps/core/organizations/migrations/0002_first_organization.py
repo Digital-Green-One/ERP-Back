@@ -8,18 +8,18 @@ from common.tenancy import DEFAULT_ORGANIZATION_ID
 
 
 def forwards(apps, schema_editor):
-    Organization = apps.get_model('tenancy', 'Organization')
+    Organization = apps.get_model('organizations', 'Organization')
     Organization.objects.get_or_create(id=DEFAULT_ORGANIZATION_ID, defaults={'name': 'My company', 'slug': 'main'})
 
 
 def backwards(apps, schema_editor):
-    apps.get_model('tenancy', 'Organization').objects.filter(id=DEFAULT_ORGANIZATION_ID).delete()
+    apps.get_model('organizations', 'Organization').objects.filter(id=DEFAULT_ORGANIZATION_ID).delete()
 
 
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('tenancy', '0001_initial'),
+        ('organizations', '0001_initial'),
     ]
 
     operations = [
