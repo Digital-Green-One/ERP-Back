@@ -180,6 +180,13 @@ drawer agree.
 - Not a payment: nothing comes from or goes to anyone outside. One account ⬇, the other ⬆.
 - Can't take the *from* account below zero (unless the feature *Allow transfers below zero* is on).
 
+### 4.2a Bank reconciliation
+Check a **bank or mobile wallet** account against the statement the bank sends (cash drawers have none).
+- `POST treasury/statement-lines/import/` takes a CSV (`date, description, reference` and `amount`, money in positive; or the bank's `debit` and `credit` columns). Each line is matched to the journal line that recorded the same money: same amount, same account, within 3 days.
+- `GET treasury/reconciliation/?money_account=<id>&as_of=<date>` shows the books against the statement (statement balance = the account's opening balance + the statement lines), the difference, and the lines on each side that have no partner. `POST` to it matches again after later postings.
+- A line can be matched by hand (`statement-lines/<id>/match/`) or undone (`unmatch/`). Matching only marks lines: **nothing is ever posted**, so the books are the same before and after. A bank fee that is on the statement but not in the books is recorded as an expense or transfer, then matched.
+- This is not the *ledger check*, which compares the ledger with customer dues, stock and money accounts.
+
 ### 4.3 Salaries and advances (payroll)
 
 Payroll (`payroll/runs/`, `PR-…`) turns a month of attendance and salary structures into payslips

@@ -7,3 +7,4 @@ Money in / out are Payments (finance core); transfers are this module's MoneyTra
 """
 
 from .treasury import TreasuryService, ZERO
+from .bank_reconciliation import BankReconciliationService

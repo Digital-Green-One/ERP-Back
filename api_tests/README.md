@@ -213,6 +213,7 @@ Then select environment via `Ctrl+Shift+P` → **Rest Client: Switch Environment
 | CRUD | `/money-accounts/` | Cash boxes, bank accounts, wallets |
 | GET/POST | `/money-transfers/` | Move money between own accounts |
 | GET | `/treasury/balances/` · `/treasury/cash-book/` | Balances; one account's movements |
+| GET/POST | `/treasury/statement-lines/` (`import/`, `{id}/match/`, `{id}/unmatch/`) · `/treasury/reconciliation/` | Import a bank statement and reconcile it with the books |
 | GET/POST | `/expenses/` · `/expense-categories/` | Expenses (`POST /{id}/void/`) |
 
 ### 🧑‍💼 Portals  `api/v1/portal/`
