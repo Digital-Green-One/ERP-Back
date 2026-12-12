@@ -29,12 +29,13 @@ class ModelSerializer(serializers.ModelSerializer):
 
     def get_unique_together_constraints(self, model):
         tenant = _is_tenant(model)
-        for fields, queryset, condition_fields, condition in super().get_unique_together_constraints(model):
+        # newer DRF releases (3.18+) add entries to the tuple; pass the extra ones through untouched
+        for fields, queryset, condition_fields, condition, *extra in super().get_unique_together_constraints(model):
             if tenant and 'organization' in fields:
                 fields = tuple(f for f in fields if f != 'organization')
                 if len(fields) == 1 and condition is None:
                     continue    # checked on the field itself (build_standard_field), with a clearer message
-            yield fields, queryset, condition_fields, condition
+            yield (fields, queryset, condition_fields, condition, *extra)
 
     def build_standard_field(self, field_name, model_field):
         field_class, kwargs = super().build_standard_field(field_name, model_field)
