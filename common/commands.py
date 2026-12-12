@@ -25,8 +25,8 @@ class OrganizationCommand(BaseCommand):
         return parser
 
     def organizations(self, wanted):
-        from apps.core.tenancy.models import Organization
-        from apps.core.tenancy.services import OrganizationService
+        from apps.core.organizations.models import Organization
+        from apps.core.organizations.services import OrganizationService
 
         if wanted == 'all' or (wanted is None and self.every_organization):
             return list(Organization.objects.filter(is_active=True).order_by('name'))

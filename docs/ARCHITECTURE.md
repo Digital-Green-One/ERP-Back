@@ -483,7 +483,7 @@ Audit logging lives in `apps/core/audit/` and `notify_roles()` in `apps/core/not
 Several companies of one group share one installation and one database. Each row of every business
 table carries its `organization`; code never filters by it by hand.
 
-**How a request gets its organization** (`apps/core/tenancy/middleware.py`):
+**How a request gets its organization** (`apps/core/organizations/middleware.py`):
 
 | Request | Organization |
 |---|---|

@@ -77,13 +77,13 @@ def service_of_module(key, domain):
 # ─────────────────────────────────────────────────────────────────────────────────────────────
 KNOWN_IMPORT_DEBT = {
     # auth knows customers and vendors (portal logins are made / linked here) and a few starter / middleware details
-    ('apps/core/accounts/models.py', 'apps.commerce.sales.models'),
-    ('apps/core/accounts/models.py', 'apps.scm.purchases.models'),
-    ('apps/core/accounts/serializers/auth.py', 'apps.commerce.sales.models'),
-    ('apps/core/accounts/serializers/auth.py', 'apps.commerce.sales.services'),
-    ('apps/core/tenancy/middleware.py', 'apps.scm.manufacturing.models'),
-    ('apps/core/tenancy/services/organization.py', 'apps.finance.payments.models'),
-    ('apps/core/tenancy/services/organization.py', 'apps.scm.warehouse.models'),
+    ('apps/core/identity/models.py', 'apps.commerce.sales.models'),
+    ('apps/core/identity/models.py', 'apps.scm.purchases.models'),
+    ('apps/core/identity/serializers/auth.py', 'apps.commerce.sales.models'),
+    ('apps/core/identity/serializers/auth.py', 'apps.commerce.sales.services'),
+    ('apps/core/organizations/middleware.py', 'apps.scm.manufacturing.models'),
+    ('apps/core/organizations/services/organization.py', 'apps.finance.payments.models'),
+    ('apps/core/organizations/services/organization.py', 'apps.scm.warehouse.models'),
     # finance reads sales / stock to check the ledger, and expenses can be tied to a purchase
     ('apps/finance/accounting/services/reconciliation.py', 'apps.commerce.sales.models'),
     ('apps/finance/accounting/services/reconciliation.py', 'apps.scm.products.models'),

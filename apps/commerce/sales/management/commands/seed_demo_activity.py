@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from common.commands import OrganizationCommand
-from apps.core.accounts.models import User
+from apps.core.identity.models import User
 from apps.finance.payments.models import Payment
 from apps.scm.products.models import Product
 from apps.scm.purchases.models import PurchaseOrder, Supplier

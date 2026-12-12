@@ -1,6 +1,6 @@
 from django.test import TestCase
 
-from apps.core.accounts.models import User
+from apps.core.identity.models import User
 from apps.commerce.sales.services import SalesService
 from common.testing import api, make_user, make_warehouse, make_product, add_stock, make_customer
 

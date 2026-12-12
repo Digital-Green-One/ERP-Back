@@ -1,6 +1,6 @@
 from common.commands import OrganizationCommand
-from apps.core.accounts.access import prune_unknown, seed_defaults
-from apps.core.accounts.models import AccessGroup, Role
+from apps.core.identity.access import prune_unknown, seed_defaults
+from apps.core.identity.models import AccessGroup, Role
 
 
 class Command(OrganizationCommand):

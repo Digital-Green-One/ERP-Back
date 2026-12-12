@@ -1,7 +1,7 @@
 from django.contrib.auth.models import update_last_login
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.core.tenancy.services import OrganizationService
+from apps.core.organizations.services import OrganizationService
 from common.tenancy import use_organization
 
 

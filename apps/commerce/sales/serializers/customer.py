@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from apps.core.accounts.services import portal_login_active
+from apps.core.identity.services import portal_login_active
 from common.phone import normalize_phone
 from common.sequences import next_number
 from common.serializers import ModelSerializer

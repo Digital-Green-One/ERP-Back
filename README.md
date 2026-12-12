@@ -113,7 +113,7 @@ python manage.py makemigrations --check --dry-run
 ```
 config/            settings.py, urls.py (routes grouped by service)
 common/            shared kernel: tenant base model, events, sequences, boundaries (service map), test helpers
-apps/core/         auth service: tenancy, accounts, audit, notifications, system
+apps/core/         auth service: organizations (label tenancy), identity (label accounts), audit, notifications, system
 apps/finance/      finance service: payments, treasury, expenses, accounting
 apps/people/       hrm service: hr, payroll
 apps/scm/          scm service: products, purchases, manufacturing, warehouse

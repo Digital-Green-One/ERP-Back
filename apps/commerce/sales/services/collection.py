@@ -10,7 +10,7 @@ from django.db.models import Count, Min, Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 
-from apps.core.accounts.models import User
+from apps.core.identity.models import User
 from apps.finance.payments.models import Payment
 from apps.scm.products.services import money
 from ..models import SalesOrder, Customer

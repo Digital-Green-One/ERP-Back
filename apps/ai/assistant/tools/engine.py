@@ -28,7 +28,7 @@ from typing import Any, Callable
 
 from django.urls import Resolver404, resolve
 
-from apps.core.accounts.access import has_perm
+from apps.core.identity.access import has_perm
 from apps.core.system import access as system_access
 from apps.core.system.middleware import modules_for_view
 

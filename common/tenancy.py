@@ -2,7 +2,7 @@
 Which organization the code is working for, and the base model that keeps every organization's data apart.
 
 Every business table has an `organization` column (TenantModel). The current organization lives in a
-context variable, set for each request by apps.core.tenancy.middleware from the login token:
+context variable, set for each request by apps.core.organizations.middleware from the login token:
 
     Product.objects.all()            # only the current organization's products
     Product.objects.create(...)      # saved in the current organization
@@ -62,7 +62,7 @@ def current_organization():
     if scope.organization_id is None:
         return None
     if 'organization' not in scope.cache:
-        from apps.core.tenancy.models import Organization
+        from apps.core.organizations.models import Organization
         scope.cache['organization'] = Organization.objects.filter(pk=scope.organization_id).first()
     return scope.cache['organization']
 

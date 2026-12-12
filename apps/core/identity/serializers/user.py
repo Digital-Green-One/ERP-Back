@@ -2,7 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from rest_framework import serializers
 
-from apps.core.tenancy.models import Membership
+from apps.core.organizations.models import Membership
 from common.serializers import ModelSerializer
 from common.tenancy import current_organization_id
 from ..models import Role, User

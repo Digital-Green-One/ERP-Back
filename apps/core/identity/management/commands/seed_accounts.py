@@ -1,7 +1,7 @@
 from common.commands import OrganizationCommand
 from common.tenancy import current_organization
-from apps.core.accounts.models import User
-from apps.core.accounts.starter import install
+from apps.core.identity.models import User
+from apps.core.identity.starter import install
 
 # demo logins (change the passwords in production): the platform admin, the owner (company admin), then
 # its manager, seller, HR officer and accountant

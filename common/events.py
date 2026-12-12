@@ -17,7 +17,7 @@ Every event must be listed in EVENTS (a typo fails loudly instead of being silen
 from collections import defaultdict
 
 EVENTS = {
-    # organizations (apps/core/tenancy) — runs inside the new organization: each module installs its starter data
+    # organizations (apps/core/organizations) — runs inside the new organization: each module installs its starter data
     'tenancy.organization_created': 'organization: Organization (new; its admin is added after)',
     'tenancy.setup_completed': 'organization: Organization (its admin finished the setup wizard)',
     # stock (apps/scm/products) — every stock movement, and cost spread over stock on hand

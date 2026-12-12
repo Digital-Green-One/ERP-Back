@@ -11,7 +11,7 @@ from rest_framework_simplejwt.views import TokenObtainPairView
 
 from apps.core.audit.request_log import log_action
 from apps.core.system.permissions import feature_required
-from apps.core.tenancy.services import OrganizationService
+from apps.core.organizations.services import OrganizationService
 from common.tenancy import activate, deactivate, use_organization
 from ..models import User
 from ..serializers import (

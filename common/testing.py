@@ -7,7 +7,7 @@ from django.core.cache import cache
 from django.test.runner import DiscoverRunner
 from rest_framework.test import APIClient
 
-from apps.core.accounts.models import User, Role
+from apps.core.identity.models import User, Role
 from apps.scm.products.models import Product
 from apps.scm.products.services import InventoryService
 from apps.commerce.sales.models import Customer
@@ -19,14 +19,14 @@ D = Decimal
 
 def default_organization():
     """The organization tests work in (made by a migration; made again after a TransactionTestCase flush)."""
-    from apps.core.tenancy.models import Organization
+    from apps.core.organizations.models import Organization
     return Organization.objects.get_or_create(id=DEFAULT_ORGANIZATION_ID, defaults={'name': 'Test company',
                                                                                      'slug': 'main'})[0]
 
 
 def make_organization(name='Other company', admin_email=None):
     """A second organization, with the starter data a real one gets (and an admin, if an email is given)."""
-    from apps.core.tenancy.services import OrganizationService
+    from apps.core.organizations.services import OrganizationService
     admin = {'email': admin_email or f"admin@{name.lower().replace(' ', '-')}.test", 'first_name': 'Admin',
              'password': 'pass12345'}
     return OrganizationService.create(name, admin)
@@ -54,7 +54,7 @@ def api(user=None, organization=None):
     if user is None:
         client.credentials(HTTP_X_ORGANIZATION=org.slug)
         return client
-    from apps.core.accounts.services import issue_tokens
+    from apps.core.identity.services import issue_tokens
     with use_organization(org):
         user.forget_memberships()
         access = issue_tokens(user, org)['access']
@@ -108,7 +108,7 @@ class TenantTestRunner(DiscoverRunner):
         # a new database has the first company but no roles / access groups: install them in it, as
         # `manage.py install_starter` does (tests that need other starter data install it themselves)
         config = super().setup_databases(**kwargs)
-        from apps.core.accounts.starter import install
+        from apps.core.identity.starter import install
         with use_organization(DEFAULT_ORGANIZATION_ID):
             install()
         return config

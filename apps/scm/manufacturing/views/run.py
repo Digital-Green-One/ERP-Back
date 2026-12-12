@@ -3,7 +3,7 @@ from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
 
-from apps.core.accounts.models import User
+from apps.core.identity.models import User
 from common.permissions import AccessPermission, has_perm
 from ..models import Machine, ProductionRun
 from ..serializers import (

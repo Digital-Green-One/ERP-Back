@@ -3,8 +3,8 @@ from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from apps.core.accounts.serializers import PortalLoginSerializer
-from apps.core.accounts.services import create_portal_login, set_portal_login_active
+from apps.core.identity.serializers import PortalLoginSerializer
+from apps.core.identity.services import create_portal_login, set_portal_login_active
 from ..filters import CustomerLedgerFilter
 from ..models import Customer, CustomerLedger
 from ..serializers import CustomerSerializer, CustomerLedgerSerializer

@@ -1,6 +1,6 @@
 from django.test import TestCase
 
-from apps.core.accounts.models import Role, User
+from apps.core.identity.models import Role, User
 from apps.scm.products.models import Product
 from common.testing import api, default_organization, make_organization, make_product, make_user, make_warehouse
 from common.tenancy import NoOrganization, activate, deactivate, use_organization
@@ -215,7 +215,7 @@ class PlatformTests(TestCase):
         from apps.finance.accounting.models import Account
         from apps.finance.expenses.models import ExpenseCategory
         from apps.finance.payments.models import MoneyAccount
-        from apps.core.accounts.models import AccessGroup
+        from apps.core.identity.models import AccessGroup
         with use_organization(org):
             self.assertTrue(Role.objects.filter(name='sales').exists())
             self.assertTrue(AccessGroup.objects.filter(name='Everyone').exists())
@@ -386,7 +386,7 @@ class AvailabilityTests(TestCase):
         self.assertEqual(Organization.objects.get(id=self.b.id).blocked_modules, [])
 
     def test_roles_offer_only_what_the_company_has_and_keep_the_rest(self):
-        from apps.core.accounts.models import AccessGroup
+        from apps.core.identity.models import AccessGroup
         with use_organization(self.b):
             full = AccessGroup.objects.get(name='Full access')
             machines = AccessGroup.objects.get(name='Manufacturing: full')

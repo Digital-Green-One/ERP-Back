@@ -8,8 +8,8 @@ urlpatterns = [
 
     # ── auth: /auth/*, companies, notifications, system (modules & features) ──
     path('api/v1/auth/', include('apps.core.audit.urls')),
-    path('api/v1/auth/', include('apps.core.accounts.urls')),
-    path('api/v1/', include('apps.core.tenancy.urls')),
+    path('api/v1/auth/', include('apps.core.identity.urls')),
+    path('api/v1/', include('apps.core.organizations.urls')),
     path('api/v1/', include('apps.core.notifications.urls')),
     path('api/v1/', include('apps.core.system.urls')),
 

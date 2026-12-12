@@ -17,8 +17,8 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.core.accounts.models import User
-from apps.core.accounts.services import issue_tokens
+from apps.core.identity.models import User
+from apps.core.identity.services import issue_tokens
 from apps.core.system.services import ModuleService
 from apps.finance.expenses.models import Expense, ExpenseCategory
 from apps.finance.payments.models import MoneyAccount
@@ -501,10 +501,10 @@ class AccessTests(AssistantTestCase):
             user = make_user(f'{role}@test.com', role=role)
             self.assertEqual(api(user).get('/api/v1/assistant/status/').status_code, 200, role)
         # a role with no groups at all gets nothing
-        from apps.core.accounts.models import Role
+        from apps.core.identity.models import Role
         bare = make_user('bare@test.com', role='bare-role')
         Role.objects.get(name='bare-role').groups.clear()
-        from apps.core.accounts.models import AccessGroup
+        from apps.core.identity.models import AccessGroup
         AccessGroup.objects.filter(for_everyone=True).update(permissions=[])
         self.assertEqual(api(bare).get('/api/v1/assistant/status/').status_code, 403)
 
@@ -512,7 +512,7 @@ class AccessTests(AssistantTestCase):
         from importlib import import_module
 
         from django.apps import apps as django_apps
-        from apps.core.accounts.models import AccessGroup
+        from apps.core.identity.models import AccessGroup
         everyone = AccessGroup.objects.get(for_everyone=True)
         everyone.permissions = [c for c in everyone.permissions if not c.startswith('assistant.')]
         everyone.save()
@@ -644,7 +644,7 @@ class ModularityTests(AssistantTestCase):
             return {t.name for t in toolbox.offered(user, ctx, ModuleService.enabled_map())}
 
         self.assertIn('get_report', offered(self.admin))
-        from apps.core.accounts.models import AccessGroup, Role
+        from apps.core.identity.models import AccessGroup, Role
         bare = make_user('bare@test.com', role='bare-role')
         Role.objects.get(name='bare-role').groups.clear()
         AccessGroup.objects.filter(for_everyone=True).update(permissions=['assistant.chat.view', 'assistant.chat.create'])

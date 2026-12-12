@@ -5,8 +5,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenObtainSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from apps.core.tenancy.serializers import OrganizationSummarySerializer
-from apps.core.tenancy.services import OrganizationService
+from apps.core.organizations.serializers import OrganizationSummarySerializer
+from apps.core.organizations.services import OrganizationService
 from common.sequences import next_number
 from common.serializers import ModelSerializer
 from common.tenancy import current_organization, current_organization_id, use_organization

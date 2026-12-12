@@ -1,7 +1,7 @@
 from django.contrib.auth.models import AbstractBaseUser, PermissionsMixin, BaseUserManager
 from django.db import models
 
-from apps.core.tenancy.models import Membership
+from apps.core.organizations.models import Membership
 from common.models import BaseModel, TenantModel
 from common.tenancy import TenantMixin, current_organization_id
 

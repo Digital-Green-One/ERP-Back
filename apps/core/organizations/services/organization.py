@@ -97,7 +97,7 @@ class OrganizationService:
         admin: an existing User, or {'email', 'first_name', 'last_name', 'password'} for a new login
         (an email that already has a login just becomes a member).
         """
-        from apps.core.accounts.models import User
+        from apps.core.identity.models import User
 
         org = Organization.objects.create(name=name, slug=OrganizationService.unique_slug(name, slug),
                                           created_by=created_by, **details)

@@ -23,7 +23,7 @@ def modules_for_view(dotted_path):
 
 def _user(request):
     """The signed-in user: from the token TenantMiddleware already checked, else the session."""
-    from apps.core.tenancy.middleware import REQUEST_AUTH
+    from apps.core.organizations.middleware import REQUEST_AUTH
     auth = getattr(request, REQUEST_AUTH, None)
     return auth[0] if auth else getattr(request, 'user', None)
 

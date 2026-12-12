@@ -3,7 +3,7 @@ API permission classes.
 
 Staff APIs use AccessPermission (the default for every view): the request needs one permission
 code, '<view.permission_entity>.<action>' (see apps/core/system/access.py for how the action is
-worked out), and the user must hold it (apps/core/accounts/access.py: user → role → groups → codes).
+worked out), and the user must hold it (apps/core/identity/access.py: user → role → groups → codes).
 Admin users may do everything.
 
 `role_access` / `action_role_access` on a view no longer decide anything at run time: they are the
@@ -11,7 +11,7 @@ defaults the built-in groups were made from (seed_access). ANY_EMPLOYEE there me
 """
 from rest_framework.permissions import BasePermission
 
-from apps.core.accounts.access import has_perm, is_admin, is_staff_user  # noqa: F401  (re-exported)
+from apps.core.identity.access import has_perm, is_admin, is_staff_user  # noqa: F401  (re-exported)
 from apps.core.system.access import required_permission
 
 ANY_EMPLOYEE = '*'

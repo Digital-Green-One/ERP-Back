@@ -4,7 +4,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.commerce.sales.models import SalesOrderItem
-from apps.core.tenancy.models import Membership
+from apps.core.organizations.models import Membership
 from common.tenancy import current_organization_id
 from .base import REPORT_ACCESS, sales_in_range, SALES_TOTALS
 

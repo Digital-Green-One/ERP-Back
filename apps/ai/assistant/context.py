@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from apps.core.accounts.access import is_admin
+from apps.core.identity.access import is_admin
 from apps.core.system import registry
 from apps.core.system.services import FeatureService, ModuleService, is_platform_admin, report_catalog
 from common.tenancy import current_organization

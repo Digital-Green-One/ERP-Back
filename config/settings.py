@@ -19,7 +19,7 @@ CORS_ALLOW_ALL_ORIGINS = not CORS_ALLOWED_ORIGINS
 CORS_ALLOW_HEADERS = [
     'accept', 'authorization', 'content-type', 'origin', 'user-agent',
     'x-csrftoken', 'x-requested-with', 'x-machine-key',
-    'x-organization',   # a company's public portal pages (sign-up), see apps/core/tenancy/middleware.py
+    'x-organization',   # a company's public portal pages (sign-up), see apps/core/organizations/middleware.py
 ]
 
 # ── Apps ──
@@ -40,8 +40,8 @@ INSTALLED_APPS = [
 
     # Our apps, grouped by SERVICE (see common/boundaries.py and docs/MODULARITY.md); app labels stay the short names.
     # auth: identity, companies, access, audit, notifications, module & feature switches
-    'apps.core.tenancy',
-    'apps.core.accounts',
+    'apps.core.organizations',
+    'apps.core.identity',
     'apps.core.audit',
     'apps.core.notifications',
     'apps.core.system',
@@ -79,7 +79,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     # Which organization the request is for (from the login token); every query is filtered to it
-    'apps.core.tenancy.middleware.TenantMiddleware',
+    'apps.core.organizations.middleware.TenantMiddleware',
     # Logs every write request of employees, customers and vendors
     'apps.core.audit.middleware.AuditLogMiddleware',
     # API calls to a module that is turned off get 403 (see apps/core/system)
@@ -138,7 +138,7 @@ USE_TZ = True
 # ── REST Framework ──
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        'apps.core.tenancy.authentication.TenantJWTAuthentication',
+        'apps.core.organizations.authentication.TenantJWTAuthentication',
     ],
     # Employees only, checked against each view's role_access. Customer / vendor logins
     # use the /api/v1/portal/ endpoints.

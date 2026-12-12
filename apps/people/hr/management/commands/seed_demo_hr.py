@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from common.commands import OrganizationCommand
 from common.events import publish
-from apps.core.accounts.models import User
+from apps.core.identity.models import User
 from apps.finance.payments.models import MoneyAccount
 from apps.scm.warehouse.models import Warehouse
 from apps.people.hr.models import Attendance, Department, Designation, Employee, Holiday, LeaveType

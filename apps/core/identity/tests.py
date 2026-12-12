@@ -1,6 +1,6 @@
 from django.test import TestCase, TransactionTestCase
 
-from apps.core.accounts.models import User
+from apps.core.identity.models import User
 from apps.core.audit.models import AuditLog
 from common.testing import api, make_user, make_warehouse
 
@@ -92,10 +92,10 @@ class FailedLoginAuditTests(TransactionTestCase):
 
 
 class AccessTests(TestCase):
-    """user → role → access groups → permission codes (apps/core/accounts/access.py)."""
+    """user → role → access groups → permission codes (apps/core/identity/access.py)."""
 
     def setUp(self):
-        from apps.core.accounts.models import AccessGroup, Role
+        from apps.core.identity.models import AccessGroup, Role
         self.admin = make_user('boss@test.com', user_type='admin')
         self.role = Role.objects.create(name='desk')
         self.user = make_user('desk@test.com')
@@ -104,8 +104,8 @@ class AccessTests(TestCase):
 
     def test_default_groups_reproduce_the_old_role_rules_for_every_route(self):
         # the migration built groups from role_access / action_role_access: same answer everywhere
-        from apps.core.accounts.access import _old_rule, has_perm, ANY
-        from apps.core.accounts.models import Role
+        from apps.core.identity.access import _old_rule, has_perm, ANY
+        from apps.core.identity.models import Role
         from apps.core.system import access
         mismatches = []
         for role in Role.objects.exclude(name__in=['desk', 'manager']):

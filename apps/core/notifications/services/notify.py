@@ -5,7 +5,7 @@ from common.tenancy import current_organization_id
 
 def notify_roles(roles, title, message='', category='system', entity_type='', entity_id=''):
     """Notify every active staff member of this organization in the given roles, plus its admins and managers."""
-    from apps.core.accounts.models import User
+    from apps.core.identity.models import User
     from ..models import Notification
 
     members = Q(memberships__organization_id=current_organization_id(), memberships__is_active=True)

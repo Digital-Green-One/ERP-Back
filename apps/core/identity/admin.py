@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from apps.core.tenancy.models import Membership
+from apps.core.organizations.models import Membership
 from .models import Role, User
 
 

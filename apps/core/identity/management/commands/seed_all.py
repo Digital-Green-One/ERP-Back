@@ -2,7 +2,7 @@ from django.core.management import call_command
 
 from common.commands import OrganizationCommand
 from common.tenancy import current_organization_id
-from apps.core.accounts.management.commands.seed_accounts import USERS
+from apps.core.identity.management.commands.seed_accounts import USERS
 
 
 class Command(OrganizationCommand):

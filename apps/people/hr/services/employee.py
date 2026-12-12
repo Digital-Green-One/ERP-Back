@@ -2,7 +2,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.core.system.services import feature_enabled
-from apps.core.tenancy.models import Membership
+from apps.core.organizations.models import Membership
 from common.sequences import next_number
 from ..models import Employee
 
