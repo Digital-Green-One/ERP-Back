@@ -13,9 +13,12 @@ from ..models import Account, JournalLine
 ZERO = Decimal('0')
 
 
-def _sums(date_from=None, date_to=None):
-    """{account_id: (debit, credit)} for posted lines in the period."""
+def _sums(date_from=None, date_to=None, with_closing=True):
+    """{account_id: (debit, credit)} for posted lines in the period. Year-end closing entries are left out
+    when `with_closing` is False: they only move a year's profit into retained earnings."""
     lines = JournalLine.objects.all()
+    if not with_closing:
+        lines = lines.exclude(entry__source_type='year_close')
     if date_from:
         lines = lines.filter(entry__date__gte=date_from)
     if date_to:
@@ -73,7 +76,7 @@ def _sections(types, sums, accounts):
 
 
 def profit_and_loss(date_from, date_to):
-    accounts, sums = _accounts(), _sums(date_from, date_to)
+    accounts, sums = _accounts(), _sums(date_from, date_to, with_closing=False)
     sections = _sections(('income', 'expense'), sums, accounts)
     income = sum((s['total'] for s in sections if s['type'] == 'income'), ZERO)
     cost_of_sales = sum((s['total'] for s in sections if s['code'] == '5000'), ZERO)

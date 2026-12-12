@@ -112,3 +112,30 @@ class JournalLine(TenantMixin, models.Model):
 
     def __str__(self):
         return f"{self.account.code} Dr {self.debit} Cr {self.credit}"
+
+
+class FiscalYear(TenantModel):
+    """
+    A financial year. Closing it posts one entry that moves the year's income and expenses into Retained
+    earnings (source 'year_close', which the profit & loss leaves out so the year still shows its profit) and
+    moves the books' lock date (feature accounting.period_lock) to the last day of the year.
+    """
+    name = models.CharField(max_length=60)
+    start_date = models.DateField()
+    end_date = models.DateField()
+    is_closed = models.BooleanField(default=False, editable=False)
+    closed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                  editable=False, related_name='+')
+    closing_entry = models.OneToOneField(JournalEntry, on_delete=models.PROTECT, null=True, blank=True,
+                                         editable=False, related_name='closes_year')
+
+    class Meta:
+        ordering = ['-start_date']
+        constraints = [
+            models.UniqueConstraint(fields=['organization', 'name'], name='fiscalyear_name_per_org'),
+            models.CheckConstraint(condition=Q(end_date__gt=models.F('start_date')), name='fiscalyear_end_after_start'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.start_date} – {self.end_date})"

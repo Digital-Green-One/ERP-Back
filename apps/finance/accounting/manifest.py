@@ -32,6 +32,7 @@ register(
     Entity('accounting.accounts', 'Chart of accounts'),
     Entity('accounting.balance_sheet', 'Balance sheet'),
     Entity('accounting.income_statement', 'Profit & loss (ledger)'),
+    Entity('accounting.fiscal_years', 'Fiscal years'),
     Entity('accounting.journal', 'Journal entries'),
     Entity('accounting.ledger_check', 'Ledger check'),
     Entity('accounting.trial_balance', 'Trial balance'),

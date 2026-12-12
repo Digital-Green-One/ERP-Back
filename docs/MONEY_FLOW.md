@@ -299,6 +299,7 @@ Settings that change money behaviour (Settings → Modules & features): *Due for
 - **Customers and suppliers can't pay online**: the portal only shows their payments.
 - **No supplier opening balance**: old supplier debts from before the ERP aren't entered anywhere yet.
 - **Voiding an expense removes its payment** (the change log keeps the history) and reverses its journal entry.
+- **Fiscal years** (`accounting/fiscal-years/`). Define each financial year, then **close** it once it has ended (oldest first). Closing posts one entry on the last day of the year that zeroes every income and expense account and puts the profit (or loss) in *Retained earnings* (3300, made on first use), and moves the **period lock** to that day so the year can no longer change. The *profit & loss* leaves that entry out, so the closed year still shows its profit; the balance sheet total is unchanged. **Reopen** (newest closed year first) reverses the entry and puts the lock back to the end of the year before; it is refused while the books are locked further than the year.
 - **Two profit figures.** **Profit & Loss** (`/reports/profit-loss/`) is built from the sales orders and the posted
   expenses in the date range, so salaries (paid through payroll, not as expenses) are not in its net profit. The ledger's
   **Income statement** (`/reports/income-statement/`) is built from the journal: it has every posted expense, salaries

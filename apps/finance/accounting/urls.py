@@ -6,6 +6,7 @@ from . import views
 router = DefaultRouter()
 router.register('accounting/accounts', views.AccountViewSet)
 router.register('accounting/journal-entries', views.JournalEntryViewSet)
+router.register('accounting/fiscal-years', views.FiscalYearViewSet)
 
 urlpatterns = [
     path('accounting/mappings/', views.AccountMappingView.as_view(), name='accounting-mappings'),

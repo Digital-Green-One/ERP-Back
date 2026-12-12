@@ -189,6 +189,7 @@ Then select environment via `Ctrl+Shift+P` → **Rest Client: Switch Environment
 | CRUD | `/accounting/accounts/` | Chart of accounts (`/{id}/ledger/` = one account's entries) |
 | GET/PATCH | `/accounting/mappings/` | Which account automatic posting uses for each purpose |
 | GET/POST | `/accounting/journal-entries/` | Journal (automatic entries + manual ones); `POST /{id}/reverse/` for manual ones |
+| GET/POST | `/accounting/fiscal-years/` (`POST /{id}/close/`, `/{id}/reopen/`) | Financial years; closing moves the profit to retained earnings and locks the books to the last day |
 
 ### 👥 HR  `api/v1/hr/`
 | Method | Endpoint | Description |
