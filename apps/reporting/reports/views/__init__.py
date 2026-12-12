@@ -6,3 +6,4 @@ from .purchases import PurchaseReportView
 from .finance import aging_bucket, PayablesView, ProfitLossView, ReceivablesView
 from .stock import StockLedgerReportView, StockValuationView
 from .production import ProductionReportView
+from .tax import TaxSummaryView

@@ -174,6 +174,7 @@ Then select environment via `Ctrl+Shift+P` → **Rest Client: Switch Environment
 | GET | `/reports/sales/` | `?date_from&date_to&group_by=day\|product\|customer\|channel\|staff` |
 | GET | `/reports/purchases/` | `?group_by=supplier\|product\|day` |
 | GET | `/reports/profit-loss/` | Revenue, COGS (weighted average), gross & net profit |
+| GET | `/reports/tax-summary/` | Sales tax by rate for a period, with what the ledger says was collected and is still owed |
 | GET | `/reports/stock-valuation/` | Stock × average cost |
 | GET/POST | `/reports/stock-ledger/` | Monthly opening + in − out = closing (POST saves month-end) |
 | GET | `/reports/receivables/` · `/reports/payables/` | Dues with 0-30/31-60/61-90/90+ aging |

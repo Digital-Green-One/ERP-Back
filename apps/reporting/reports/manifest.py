@@ -24,6 +24,9 @@ register(
            url_name='report-receivables'),
     Report('payables', 'Supplier Payables (Aging)', module='purchases', view=VIEWS + 'PayablesView',
            url_name='report-payables'),
+    Report('tax-summary', 'Sales tax summary', module='sales', view=VIEWS + 'TaxSummaryView',
+           url_name='report-tax-summary', filters=PERIOD + ('warehouse', 'channel'), section='accounting',
+           description='Sales tax by rate for the period, with the tax the ledger says was collected and is still owed.'),
     Report('production', 'Production', module='manufacturing', view=VIEWS + 'ProductionReportView',
            url_name='report-production', filters=PERIOD),
     Report('production-live', 'Live Production', module='manufacturing',
@@ -40,4 +43,5 @@ register(
     Entity('reports.sales', 'Sales report'),
     Entity('reports.stock_ledger', 'Stock ledger report'),
     Entity('reports.stock_valuation', 'Stock valuation report'),
+    Entity('reports.tax_summary', 'Sales tax summary'),
 )

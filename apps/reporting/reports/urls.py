@@ -11,5 +11,6 @@ urlpatterns = [
     path('reports/stock-ledger/', views.StockLedgerReportView.as_view(), name='report-stock-ledger'),
     path('reports/receivables/', views.ReceivablesView.as_view(), name='report-receivables'),
     path('reports/payables/', views.PayablesView.as_view(), name='report-payables'),
+    path('reports/tax-summary/', views.TaxSummaryView.as_view(), name='report-tax-summary'),
     path('reports/production/', views.ProductionReportView.as_view(), name='report-production'),
 ]
