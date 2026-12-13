@@ -47,7 +47,6 @@ INSTALLED_APPS = [
     'apps.core.system',
     # finance: payments, money accounts, cash & bank, expenses, general ledger
     'apps.finance.payments',
-    'apps.finance.treasury',
     'apps.finance.expenses',
     'apps.finance.accounting',
     # hrm: employees, attendance, leave, payroll

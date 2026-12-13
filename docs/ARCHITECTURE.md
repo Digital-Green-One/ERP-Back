@@ -119,7 +119,6 @@ flowchart BT
     manufacturing --> purchases
     collection --> sales
     collection --> payments
-    treasury --> payments
     expenses --> payments
     hr --> warehouse
     payroll --> hr
@@ -144,7 +143,7 @@ An arrow means "uses". Read it bottom-up: `common` is the base, `reports` and `p
 | **warehouse** | `Warehouse`, `StockAdjustment(+Item)`, `StockTransfer(+Item)` | products (InventoryService) |
 | **products** | `Category`, `Product`, `Inventory`, `InventoryLedger`, `LowStockAlert`, `MonthlyStockClosing` | warehouse, identity (notifications) |
 | **finance** (payments) | **`Payment`**, `MoneyAccount` | common (links to purchase and sales orders by reference) |
-| **treasury** | `MoneyTransfer` (+ balances and cash book views) | finance |
+| **treasury** (a module inside the payments app) | `MoneyTransfer`, `BankStatementLine` (+ balances, cash book and reconciliation views) | finance |
 | **expenses** | `ExpenseCategory`, `Expense` | finance |
 | **accounting** | `Account`, `AccountMapping`, `JournalEntry`, `JournalLine` | finance; **reacts to events** of sales, stock, payments, transfers, expenses and payroll |
 | **purchases** | `Supplier`, `PurchaseOrder(+Item)`, `GoodsReceipt(+Item)`, `PurchaseReturn(+Item)` | products, finance |
@@ -421,7 +420,7 @@ Apps are grouped by business domain:
 | `apps/core/` | tenancy, accounts, audit, notifications, system | platform used by every domain; `tenancy` keeps each company's data apart ([§11](#11-organizations-multi-company)), `system` turns modules and features on and off ([MODULARITY.md](MODULARITY.md)) |
 | `apps/scm/` | products, warehouse, purchases, manufacturing | supply chain: buy, make, store, move |
 | `apps/commerce/` | sales, portal | selling to customers (including collecting their dues), customer / vendor portal |
-| `apps/finance/` | payments, treasury, expenses, accounting | money: payments and accounts (core), cash & bank, expenses, general ledger |
+| `apps/finance/` | payments (with cash & bank), expenses, accounting | money: payments and accounts (core), cash & bank (the `treasury` module, inside the payments app), expenses, general ledger |
 | `apps/people/` | hr, payroll | employees, attendance, leave; salaries, payslips, advances |
 | `apps/reporting/` | reports | dashboard and reports |
 | `apps/ai/` | assistant | the AI assistant: conversations and approvals; talks to the other services only through their REST API ([AI_ASSISTANT.md](AI_ASSISTANT.md)) |

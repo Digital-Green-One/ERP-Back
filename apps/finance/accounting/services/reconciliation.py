@@ -26,8 +26,7 @@ def _ledger_balance(account):
 
 def reconcile():
     from apps.commerce.sales.models import Customer
-    from apps.finance.payments.models import MoneyAccount, Payment
-    from apps.finance.treasury.models import MoneyTransfer
+    from apps.finance.payments.models import MoneyAccount, MoneyTransfer, Payment
     from apps.scm.products.models import Inventory
 
     rows = []

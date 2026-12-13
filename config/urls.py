@@ -15,7 +15,6 @@ urlpatterns = [
 
     # ── finance ──
     path('api/v1/', include('apps.finance.payments.urls')),
-    path('api/v1/', include('apps.finance.treasury.urls')),
     path('api/v1/', include('apps.finance.expenses.urls')),
     path('api/v1/', include('apps.finance.accounting.urls')),
 

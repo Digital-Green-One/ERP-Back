@@ -31,7 +31,7 @@ TRACKED = {
     'purchases.PurchaseReturn': lambda o: o.return_number,
     'finance.Payment': lambda o: o.payment_number,
     'finance.MoneyAccount': lambda o: f"{o.code} - {o.name}",
-    'treasury.MoneyTransfer': lambda o: o.transfer_number,
+    'finance.MoneyTransfer': lambda o: o.transfer_number,
     'expenses.ExpenseCategory': lambda o: o.name,
     'expenses.Expense': lambda o: o.expense_number,
     'accounting.Account': lambda o: f"{o.code} {o.name}",

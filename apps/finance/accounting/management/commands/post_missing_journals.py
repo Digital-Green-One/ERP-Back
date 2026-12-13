@@ -17,8 +17,7 @@ class Command(OrganizationCommand):
     def handle(self, *args, dry_run=False, **options):
         from apps.commerce.sales.models import CustomerLedger, SalesOrder, SalesReturn
         from apps.finance.expenses.models import Expense
-        from apps.finance.payments.models import MoneyAccount, Payment
-        from apps.finance.treasury.models import MoneyTransfer
+        from apps.finance.payments.models import MoneyAccount, MoneyTransfer, Payment
         from apps.people.payroll.models import PayrollRun
         from apps.scm.products.models import InventoryLedger
 

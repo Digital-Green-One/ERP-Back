@@ -27,7 +27,22 @@ class RegistryTests(TestCase):
 
 
 class ModulePartTests(TestCase):
-    """A module can be a part of another app: it keeps its own switch (see registry.Module.app)."""
+    """A module can be a part of another app (treasury lives in the payments app): it keeps its own switch."""
+
+    def test_treasury_is_a_part_of_the_finance_app(self):
+        treasury = registry.get_module('treasury')
+        self.assertEqual((treasury.app, treasury.app_label, treasury.depends), ('finance', 'finance', ('finance',)))
+        self.assertEqual(registry.get_module('finance').app_label, 'finance')
+
+    def test_a_view_belongs_to_the_part_its_entity_names(self):
+        from .middleware import modules_for_view
+        base = 'apps.finance.payments.views'
+        self.assertEqual(modules_for_view(f'{base}.balances.BalancesView', 'treasury.balances'), ('treasury',))
+        self.assertEqual(modules_for_view(f'{base}.money_account.MoneyAccountViewSet', 'finance.money_accounts'),
+                         ('finance',))
+        # an entity of another app's module does not move a view out of its own app
+        self.assertEqual(modules_for_view('apps.finance.accounting.views.fiscal_year.FiscalYearViewSet',
+                                          'treasury.balances'), ('accounting',))
 
     def test_a_part_must_name_an_installed_app_and_depend_on_it(self):
         elsewhere = Module('extra', 'Extra', 'finance', app='nowhere', depends=('finance',))
@@ -38,6 +53,12 @@ class ModulePartTests(TestCase):
         with mock.patch.dict(registry._modules, {'extra': independent}):
             with self.assertRaisesMessage(ImproperlyConfigured, 'must depend on it'):
                 registry.validate()
+
+    def test_cash_and_bank_can_be_switched_off_without_payments(self):
+        admin = api(make_user('admin@test.com', superuser=True))
+        self.assertEqual(admin.patch('/api/v1/system/modules/treasury/', {'enabled': False}, format='json').status_code, 200)
+        self.assertEqual(admin.get('/api/v1/treasury/balances/').status_code, 403)
+        self.assertEqual(admin.get('/api/v1/money-accounts/').status_code, 200)
 
 
 class ModuleSwitchTests(TestCase):
