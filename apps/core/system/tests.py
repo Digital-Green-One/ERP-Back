@@ -26,6 +26,20 @@ class RegistryTests(TestCase):
                 registry._check_no_cycles()
 
 
+class ModulePartTests(TestCase):
+    """A module can be a part of another app: it keeps its own switch (see registry.Module.app)."""
+
+    def test_a_part_must_name_an_installed_app_and_depend_on_it(self):
+        elsewhere = Module('extra', 'Extra', 'finance', app='nowhere', depends=('finance',))
+        with mock.patch.dict(registry._modules, {'extra': elsewhere}):
+            with self.assertRaisesMessage(ImproperlyConfigured, 'not an installed app'):
+                registry.validate()
+        independent = Module('extra', 'Extra', 'finance', app='finance')
+        with mock.patch.dict(registry._modules, {'extra': independent}):
+            with self.assertRaisesMessage(ImproperlyConfigured, 'must depend on it'):
+                registry.validate()
+
+
 class ModuleSwitchTests(TestCase):
 
     def setUp(self):

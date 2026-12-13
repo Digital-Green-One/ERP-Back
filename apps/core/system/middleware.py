@@ -8,13 +8,18 @@ from .services import AvailabilityService, ModuleService, is_platform_admin
 
 
 @lru_cache(maxsize=None)
-def modules_for_view(dotted_path):
-    """The modules an API view belongs to: its own app, plus the module a report's data comes from."""
+def modules_for_view(dotted_path, entity=None):
+    """The modules an API view belongs to: its own app (or the part of the app its permission `entity` names),
+    plus the module a report's data comes from."""
     module_path = dotted_path.rsplit('.', 1)[0]
     keys = []
     app_config = apps.get_containing_app_config(module_path)
-    if app_config is not None and registry.get_module(app_config.label):
-        keys.append(app_config.label)
+    if app_config is not None:
+        part = registry.part_for_view(app_config.label, entity)
+        if part is not None:
+            keys.append(part.key)
+        elif registry.get_module(app_config.label):
+            keys.append(app_config.label)
     report = registry.report_for_view(dotted_path)
     if report is not None and report.module not in keys:
         keys.append(report.module)
@@ -44,7 +49,7 @@ class ModuleGateMiddleware:
         if not request.path.startswith('/api/'):
             return None
         target = getattr(view_func, 'cls', None) or getattr(view_func, 'view_class', None) or view_func
-        keys = modules_for_view(f"{target.__module__}.{target.__qualname__}")
+        keys = modules_for_view(f"{target.__module__}.{target.__qualname__}", getattr(target, 'permission_entity', None))
         if not keys:
             return None
         states = ModuleService.enabled_map(as_platform_admin=is_platform_admin(_user(request)))

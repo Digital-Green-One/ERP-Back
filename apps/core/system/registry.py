@@ -17,6 +17,11 @@ Nothing here touches the database. Whether a module or feature is on lives in se
         Module('sales', 'Sales', domain='commerce', depends=('products',)),
         Feature('sales.auto_customer_due', 'Credit for new customers', default=False),
     )
+
+One app is one module, named by its label. A small module can instead be a **part** of a bigger app
+(`Module('treasury', ..., app='finance', depends=('finance',))`): its code lives in that app, but it keeps
+its own on/off switch, features and permission entities. Its views are recognised by the entity they name
+(`permission_entity = 'treasury.balances'`), see `part_for_view`.
 """
 from dataclasses import dataclass, field
 
@@ -57,6 +62,12 @@ class Module:
     description: str = ''
     depends: tuple = ()         # modules that must be on for this one to be on
     required: bool = False      # can never be turned off
+    app: str = ''               # set when this module is a part of another app: that app's label (it must also be in `depends`)
+
+    @property
+    def app_label(self):
+        """The label of the app whose code this module is made of."""
+        return self.app or self.key
 
     @property
     def service(self):
@@ -172,6 +183,13 @@ def report_for_view(dotted_path):
     return _report_by_view.get(dotted_path)
 
 
+def part_for_view(app_label, entity):
+    """The part (a module living inside app `app_label`) that a view of that app belongs to, from the permission
+    entity it names ('treasury.balances' → treasury); None when the view belongs to the app's own module."""
+    module = _modules.get(entity.split('.', 1)[0]) if entity else None
+    return module if module is not None and module.app == app_label else None
+
+
 def dependents(key):
     """Modules that need `key` directly."""
     return [m.key for m in _modules.values() if key in m.depends]
@@ -190,7 +208,14 @@ def validate():
         raise ImproperlyConfigured(f"Apps without a module in manifest.py: {', '.join(sorted(missing))}")
 
     for m in _modules.values():
-        if m.key not in project_labels:
+        if m.app:
+            if m.app not in _modules or m.app not in project_labels:
+                raise ImproperlyConfigured(f"Module '{m.key}' is a part of '{m.app}', which is not an installed app "
+                                           f"with a module of its own.")
+            if m.app not in m.depends:
+                raise ImproperlyConfigured(f"Module '{m.key}' is a part of '{m.app}': it must depend on it, so it "
+                                           f"cannot be on while '{m.app}' is off.")
+        elif m.key not in project_labels:
             raise ImproperlyConfigured(f"Module '{m.key}' is not the label of an installed app.")
         if m.domain not in DOMAINS:
             raise ImproperlyConfigured(f"Module '{m.key}': unknown domain '{m.domain}'.")

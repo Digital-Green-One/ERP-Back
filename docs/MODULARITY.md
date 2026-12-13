@@ -117,6 +117,11 @@ if feature_enabled('hr.weekly_off'):
     days = feature_config('hr.weekly_off')['days']
 ```
 
+One app is one module, named by the app's label. A small module can instead be a **part** of a bigger app: Cash &
+bank (`treasury`) lives in the payments app (label `finance`) and is declared there with
+`Module('treasury', ..., app='finance', depends=('finance',))`. It keeps its own switch, features and permission
+entities (`treasury.*`); its views are recognised by the entity they name, and a part must depend on its app's module.
+
 A module that is off answers 403 on its API and disappears from the menus; its data stays. Defaults can be callables
 (read at use time), settings are type-checked against the default, and every change is written to the change log.
 When a service moves to its own host it keeps this: it reads its own switches from its own database for the company
