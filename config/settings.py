@@ -105,9 +105,13 @@ TEMPLATES = [
     },
 ]
 
-# DB_ENGINE=postgres uses PostgreSQL (recommended for production: real row locking for
-# stock and document numbers). Anything else uses the local SQLite file.
-if os.getenv('DB_ENGINE', 'sqlite').lower() in ('postgres', 'postgresql'):
+# Database: PostgreSQL when its settings are present in the environment / .env (any of DB_NAME,
+# DB_USER, DB_PASSWORD, DB_HOST), otherwise the local SQLite file. PostgreSQL is recommended for
+# production (real row locking for stock and document numbers). To force one regardless, set
+# DB_ENGINE=postgres or DB_ENGINE=sqlite.
+_db_engine = os.getenv('DB_ENGINE', '').strip().lower()
+_postgres_configured = any(os.getenv(k, '').strip() for k in ('DB_NAME', 'DB_USER', 'DB_PASSWORD', 'DB_HOST'))
+if _db_engine in ('postgres', 'postgresql') or (not _db_engine and _postgres_configured):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',

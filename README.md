@@ -95,7 +95,7 @@ All settings come from `.env`:
 | `DJANGO_DEBUG` | `False` | `True` for development |
 | `DJANGO_ALLOWED_HOSTS` | `localhost,127.0.0.1` | Comma separated |
 | `CORS_ALLOWED_ORIGINS` | *(empty = allow all)* | Set your frontend URL in production |
-| `DB_ENGINE` | `sqlite` | `postgres` to use `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT` |
+| `DB_ENGINE` | auto | empty = PostgreSQL if any of `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST` is set, else SQLite; set `postgres` or `sqlite` to force one |
 | `SQLITE_PATH` | `db.sqlite3` | SQLite file location |
 | `TIME_ZONE` | `Asia/Dhaka` | Decides which day a sale, attendance record or payment belongs to |
 | `JWT_ACCESS_HOURS` / `JWT_REFRESH_DAYS` | `12` / `7` | Token lifetimes |
